@@ -15,6 +15,10 @@ def get_current_session(
     db: DbSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> Session:
+    """会員専用APIの入口でCookie・期限・失効・会員状態を確認し、有効なSessionを返す。
+
+    Cookieなし・無効セッション・停止または退会会員は401で拒否する。
+    """
     token = request.cookies.get(settings.session_cookie_name)
     if not token:
         raise not_authenticated()
@@ -28,6 +32,7 @@ def get_current_session(
 
 
 def get_current_user(session: Session = Depends(get_current_session)) -> User:
+    """有効なセッションに紐づく本人を返し、各APIが認可・所有者確認に使えるようにする。"""
     return session.user
 
 

@@ -26,7 +26,7 @@ Offset = Query(0, ge=0, le=10_000)
 
 @router.get("/categories", response_model=list[CategoryOut])
 def list_categories(db: DbSession = Depends(get_db)):
-    """カテゴリの一覧（出品フォームと絞り込み用）。"""
+    """出品フォームと絞り込み用のカテゴリ一覧を返す。ログイン不要。"""
     return service.list_categories(db)
 
 
@@ -61,7 +61,7 @@ def my_listings(
     user: User = Depends(get_current_user),
     db: DbSession = Depends(get_db),
 ):
-    """自分の出品（下書き・取り下げを含む）。"""
+    """認証済み本人の出品一覧を返す。下書き・取り下げを含み、他人の出品は含めない。"""
     items, has_more = service.list_own_listings(
         db, user, status_filter=status_filter, limit=limit, offset=offset
     )
@@ -74,7 +74,7 @@ def my_listings(
 def create_listing(
     body: ListingCreate, user: User = Depends(get_current_user), db: DbSession = Depends(get_db)
 ):
-    """下書きを作る。公開するまでは出品者本人にしか見えない。"""
+    """認証済み会員の下書きを作る。公開名設定が必要で、公開前は出品者本人だけが閲覧できる。"""
     return service.to_listing_out(service.create_listing(db, user, body))
 
 
@@ -82,7 +82,7 @@ def create_listing(
 def get_listing(
     listing_id: int, viewer: User | None = Depends(get_optional_user), db: DbSession = Depends(get_db)
 ):
-    """出品の詳細。下書き・取り下げ・運営停止は出品者本人だけが見られる（それ以外は 404）。"""
+    """出品詳細を返す。公開済みはログイン不要、下書き・取り下げ・運営停止は認証済み出品者本人のみ（他者は404）。"""
     return service.to_listing_out(service.get_visible_listing(db, listing_id, viewer))
 
 
@@ -93,7 +93,7 @@ def update_listing(
     user: User = Depends(get_current_user),
     db: DbSession = Depends(get_db),
 ):
-    """下書きを編集する。`expectedVersion` が最新と違えば 409 VERSION_CONFLICT。"""
+    """認証済み出品者本人の下書きを編集する。`expectedVersion` が最新と違えば409 VERSION_CONFLICT。"""
     return service.to_listing_out(service.update_draft(db, user, listing_id, body))
 
 
@@ -101,7 +101,7 @@ def update_listing(
 def delete_listing(
     listing_id: int, user: User = Depends(get_current_user), db: DbSession = Depends(get_db)
 ):
-    """下書きを破棄する。公開済みの出品は取り下げ（withdraw）を使う。"""
+    """認証済み出品者本人の下書きを破棄する。公開済みは削除せず取り下げ操作を使う。"""
     service.delete_draft(db, user, listing_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -113,7 +113,7 @@ def publish_listing(
     user: User = Depends(get_current_user),
     db: DbSession = Depends(get_db),
 ):
-    """下書きを公開し、オークションを開始する。終了日時は公開時刻＋開催期間。"""
+    """認証済み出品者本人の下書きを公開してオークションを開始する。終了日時は公開時刻＋開催期間。"""
     return service.to_listing_out(service.publish_listing(db, user, listing_id, body.expected_version))
 
 
@@ -124,5 +124,5 @@ def withdraw_listing(
     user: User = Depends(get_current_user),
     db: DbSession = Depends(get_db),
 ):
-    """公開中の出品を取り下げる（入札がない場合だけ。ADR-0004）。"""
+    """認証済み出品者本人の公開出品を、入札がない場合だけ取り下げる（ADR-0004）。"""
     return service.to_listing_out(service.withdraw_listing(db, user, listing_id, body.expected_version))

@@ -59,6 +59,7 @@ def compute_price(start_price: int, bids: Iterable[AcceptedBid]) -> AuctionPrice
     if not best:
         return AuctionPrice(start_price, None, None, 0, 0)
 
+    # 最高入札額の降順、同額なら受付順で優先順位を決める。
     ranked = sorted(best.values(), key=lambda b: (-b.max_amount, b.order))
     leader = ranked[0]
     if len(ranked) == 1:

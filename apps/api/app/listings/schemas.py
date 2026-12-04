@@ -33,6 +33,7 @@ ExpectedVersion = Annotated[int, Field(ge=1, description="取得したときの 
 
 
 def _check_buyout(start: int | None, buyout: int | None) -> None:
+    """即決価格が開始価格を上回るか確認し、矛盾した出品条件を拒否する。"""
     if start is not None and buyout is not None and buyout <= start:
         raise ValueError("即決価格は開始価格より高くしてください")
 
@@ -54,6 +55,7 @@ class ListingCreate(ApiModel):
 
     @model_validator(mode="after")
     def buyout_must_exceed_start(self):
+        """入力モデルの開始価格と即決価格を突き合わせ、価格条件の整合性を検証する。"""
         _check_buyout(self.start_price_yen, self.buyout_price_yen)
         return self
 

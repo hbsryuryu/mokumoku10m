@@ -39,6 +39,7 @@ PUBLIC_STATUSES = ("published", "ended")
 
 
 def version_conflict(current_version: int) -> ApiError:
+    """古い画面からの更新を防ぐため、最新の版番号付き409エラーを生成する。"""
     return ApiError(
         status.HTTP_409_CONFLICT,
         "VERSION_CONFLICT",
@@ -48,6 +49,7 @@ def version_conflict(current_version: int) -> ApiError:
 
 
 def not_editable(listing_status: str) -> ApiError:
+    """出品の現在状態では許可しない操作を409エラーで知らせる。"""
     return ApiError(
         status.HTTP_409_CONFLICT,
         "LISTING_NOT_EDITABLE",
@@ -57,6 +59,7 @@ def not_editable(listing_status: str) -> ApiError:
 
 
 def validation_error(field: str, message: str) -> ApiError:
+    """業務ルールで見つかった入力不正をフィールド単位の422エラーにする。"""
     return ApiError(
         422,
         "VALIDATION_ERROR",
@@ -67,6 +70,7 @@ def validation_error(field: str, message: str) -> ApiError:
 
 def require_nickname(user: User) -> None:
     # AUTH-001 FR-5: 公開する表示名（ニックネーム）を決めるまでは出品できない。
+    """公開名未設定の会員による出品を403で拒否し、Googleの氏名を公開名として使わない。"""
     if not user.display_name:
         raise ApiError(
             status.HTTP_403_FORBIDDEN, "NICKNAME_REQUIRED", "出品する前にニックネームを設定してください"
@@ -74,6 +78,7 @@ def require_nickname(user: User) -> None:
 
 
 def ensure_category_exists(db: DbSession, category_id: int) -> None:
+    """指定カテゴリが登録されているか確認し、不存在なら入力エラーにする。"""
     if db.get(Category, category_id) is None:
         raise validation_error("categoryId", "存在しないカテゴリです")
 
@@ -95,6 +100,7 @@ def price_summary(auction: Auction) -> dict[str, int]:
 
 
 def to_auction_out(auction: Auction) -> AuctionOut:
+    """オークションの状態・日時・価格集計を詳細APIの出力モデルに変換する。"""
     return AuctionOut(
         status=auction.status,
         starts_at=auction.starts_at,
@@ -109,6 +115,7 @@ def to_auction_out(auction: Auction) -> AuctionOut:
 
 
 def to_listing_out(listing: Listing) -> ListingOut:
+    """出品本体とカテゴリ・出品者・オークションを詳細APIの出力モデルにまとめる。"""
     return ListingOut(
         id=listing.id,
         status=listing.status,
@@ -133,6 +140,7 @@ def to_listing_out(listing: Listing) -> ListingOut:
 
 
 def to_summary(listing: Listing) -> ListingSummary:
+    """出品一覧用に公開項目と価格・終了日時を取り出し、詳細情報の転送を抑える。"""
     auction = listing.auction
     prices = price_summary(auction) if auction else {"current_price_yen": listing.start_price, "bid_count": 0}
     return ListingSummary(
@@ -155,12 +163,14 @@ def to_summary(listing: Listing) -> ListingSummary:
 
 
 def _with_relations(statement: Select) -> Select:
+    """出品出力に必要なカテゴリ・出品者・オークションをまとめて読み込むクエリにする。"""
     return statement.options(
         joinedload(Listing.category), joinedload(Listing.seller), joinedload(Listing.auction)
     )
 
 
 def load_listing(db: DbSession, listing_id: int) -> Listing | None:
+    """関連情報付きで出品を読み直し、同じDBセッション内の古い状態を更新する。"""
     return db.scalar(
         _with_relations(select(Listing).where(Listing.id == listing_id)).execution_options(
             populate_existing=True
@@ -181,6 +191,7 @@ def get_visible_listing(db: DbSession, listing_id: int, viewer: User | None) -> 
 
 
 def get_own_listing(db: DbSession, listing_id: int, seller: User) -> Listing:
+    """操作する会員が出品者本人か確認し、他人の出品は存在を隠して404にする。"""
     listing = load_listing(db, listing_id)
     if listing is None or listing.seller_id != seller.id:
         raise listing_not_found()
@@ -188,6 +199,7 @@ def get_own_listing(db: DbSession, listing_id: int, seller: User) -> Listing:
 
 
 def escape_like(text: str) -> str:
+    """検索語中のパーセント・アンダースコア・バックスラッシュを文字として検索できるようにする。"""
     return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
@@ -231,6 +243,7 @@ def search_public_listings(
 def list_own_listings(
     db: DbSession, seller: User, *, status_filter: str | None, limit: int, offset: int
 ) -> tuple[list[Listing], bool]:
+    """本人の出品だけを状態条件で取得し、更新順のページと次ページ有無を返す。"""
     statement = _with_relations(select(Listing)).where(Listing.seller_id == seller.id)
     if status_filter:
         statement = statement.where(Listing.status == status_filter)
@@ -240,6 +253,7 @@ def list_own_listings(
 
 
 def list_categories(db: DbSession) -> list[Category]:
+    """選択肢や絞り込み用にカテゴリを表示順・ID順で取得する。"""
     return list(db.scalars(select(Category).order_by(Category.sort_order, Category.id)))
 
 
@@ -247,6 +261,7 @@ def list_categories(db: DbSession) -> list[Category]:
 
 
 def create_listing(db: DbSession, seller: User, data: ListingCreate) -> Listing:
+    """公開名とカテゴリを検証し、本人の下書きを保存・コミットして関連情報付きで返す。"""
     require_nickname(seller)
     ensure_category_exists(db, data.category_id)
     listing = Listing(
@@ -291,6 +306,7 @@ def _apply_versioned_update(
 
 
 def update_draft(db: DbSession, seller: User, listing_id: int, data: ListingUpdate) -> Listing:
+    """本人の下書きを入力条件と版番号で検証し、更新をコミットして最新情報を返す。"""
     listing = get_own_listing(db, listing_id, seller)
     if listing.status != "draft":
         # TODO(LST-004): 公開後・入札なしの編集（ADR-0004）は、入札（BID-001）の実装後に対応する。

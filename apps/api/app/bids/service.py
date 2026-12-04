@@ -48,6 +48,7 @@ class BidOutcome:
 
 
 def validate_idempotency_key(key: str | None) -> str:
+    """再送判定に使うキーの必須・文字種・長さを検証し、不正なら422で拒否する。"""
     if not key or not IDEMPOTENCY_KEY_PATTERN.match(key):
         raise ApiError(
             422,
@@ -72,6 +73,7 @@ def request_hash(amount_yen: int) -> str:
 
 
 def rejection(status_code: int, code: str, message: str, details: dict | None = None) -> BidOutcome:
+    """入札の業務上の拒否結果をHTTP状態と共通エラー本文にまとめる。"""
     return BidOutcome(status_code, error_body(code, message, details))
 
 
@@ -81,6 +83,7 @@ def rejection(status_code: int, code: str, message: str, details: dict | None = 
 def place_bid(
     db: DbSession, bidder: User, listing_id: int, amount_yen: int, idempotency_key: str
 ) -> BidOutcome:
+    """オークションをロックし、再送確認・入札判定・結果保存を同一トランザクションで確定する。"""
     listing = db.get(Listing, listing_id)
     # 下書き・取り下げなど、本人以外に見えない出品は「存在しない」と同じ扱い（出品 API と同じ）。
     visible = listing is not None and (
@@ -139,6 +142,7 @@ def place_bid(
 def _evaluate(
     db: DbSession, auction: Auction, listing: Listing, bidder_id: int, amount_yen: int, now
 ) -> tuple[BidOutcome, Bid | None]:
+    """ロック取得後の状態・本人入札・金額を検証し、入札と価格・延長を更新する。コミットは呼出元が行う。"""
     if listing.status != "published" or auction.status != "active" or not now < auction.ends_at:
         return rejection(
             status.HTTP_409_CONFLICT, "AUCTION_NOT_ACTIVE", "このオークションは入札を受け付けていません"
@@ -189,6 +193,7 @@ def _evaluate(
 def _buyout(
     db: DbSession, auction: Auction, listing: Listing, bidder_id: int, amount_yen: int, now
 ) -> tuple[BidOutcome, Bid]:
+    """即決入札・終了状態・取引スナップショットを作成する。確定コミットは呼出元が行う。"""
     bid = Bid(auction_id=auction.id, bidder_id=bidder_id, max_amount=amount_yen, accepted_at=now)
     db.add(bid)
     price = auction.buyout_price
@@ -222,10 +227,12 @@ def _buyout(
 
 
 def _accepted(bids: list[Bid]) -> list[AcceptedBid]:
+    """DBの入札履歴を、価格計算に必要な入札者・最高額・受付順だけの値に変換する。"""
     return [AcceptedBid(bidder_id=b.bidder_id, max_amount=b.max_amount, order=b.id) for b in bids]
 
 
 def _iso(value) -> str:
+    """API日時をUTCのZ表記に揃える。"""
     return value.isoformat().replace("+00:00", "Z")
 
 

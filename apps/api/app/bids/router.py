@@ -30,7 +30,7 @@ def place_bid(
     user: User = Depends(get_current_user),
     db: DbSession = Depends(get_db),
 ):
-    """入札する（最高入札額を指定）。即決価格以上なら即決で落札する。
+    """認証済みの有効な会員が最高入札額を指定して入札する。本人出品への入札は拒否する。即決価格以上なら即決で落札する。
 
     同じ `Idempotency-Key`・同じ本文の再送には、初回と同じ HTTP ステータスと本文を返す。
     """
