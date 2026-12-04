@@ -56,3 +56,9 @@ conftest.pyがDB接続を一時ディレクトリのSQLiteに切り替え、Alem
 ## 継続確認
 
 Googleの通信タイムアウト・公開鍵取得失敗・IDトークン欠落の個別ケース、本番Cookieヘッダーの自動検証、レート制限解除と接続元分離、別々の認証要求で同一subが同時初回登録する競合は追加対象。一般的な例外や同一callbackの競合で代替済みとは扱わない。
+
+## 変更の追跡
+
+- 計画・テスト追加・実行結果・認証図解: [PR #58](https://github.com/hbsryuryu/mokumoku10m/pull/58)
+- ブランチ: `chore/google-login-test-plan`
+- レビューとマージ状況は上記PRで追跡する。
