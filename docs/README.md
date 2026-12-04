@@ -19,6 +19,7 @@
 ## 文書一覧
 
 ### product
+- [プロフィール設定](product/profile-settings.md)：公開ニックネームの変更・API契約・受け入れ条件
 - [MVPスコープ](product/mvp-scope.md)：本番MVPの機能範囲
 - [未定義の機能一覧（バックログ）](product/feature-backlog.md)：要件・設計がまだない機能と優先順位（管理者、マイページ、取引メッセージ、評価など）
 - [プロトタイプ要件と受け入れ条件](product/prototype-requirements.md)：現在の静的プロトタイプの範囲
@@ -87,6 +88,7 @@ ADR は決め事の粒度で3階層に分ける。ファイルの場所と番号
 - ADR-0008 は認証・出品・終了処理の仮決めが1本に入っている。正式に決めた項目から、領域ごとの L2 の ADR で置き換える。
 
 ### その他
+- [プロフィール設定 テスト計画・実行記録](testing/profile-settings-test-plan.md)：本人限定更新・画面操作・エラー回復の検証
 - [Googleログイン テスト計画・実行記録](testing/google-login-test-plan.md)：単体・統合・実Google確認の範囲と結果
 - [Googleログインの設定・確認・復旧](runbooks/google-login.md)
 - [オークションサービス テスト仕様書](testing/auction-test-cases.md)：正常系・異常系・境界値・競合・主要フローと仕様確認項目

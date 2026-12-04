@@ -43,6 +43,7 @@ export default function MyPage() {
     <main className="page">
       <h1>マイページ</h1>
       <p className="page-lead">{me.displayName} さんの出品と取引</p>
+      <p><Link className="text-link" href="/me/profile">プロフィール設定</Link></p>
       {error && <p className="notice notice-error">{error}</p>}
 
       <section className="panel">
