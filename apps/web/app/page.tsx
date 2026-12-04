@@ -25,13 +25,15 @@ const PAGE_SIZE = 20;
 
 type SearchParams = Promise<{ q?: string; categoryId?: string; sort?: string; offset?: string }>;
 
+/** 検索・カテゴリ・並び順・ページ位置を同じ一覧へのURLにまとめる。 */
 function href(params: Record<string, string | undefined>) {
   const query = new URLSearchParams(
-    Object.entries(params).filter((entry): entry is [string, string] => Boolean(entry[1])),
+    Object.entries(params).filter(/* 未指定の検索条件を除き、URLに不要な空値を含めないようにする。 */ (entry): entry is [string, string] => Boolean(entry[1])),
   );
   return `/?${query.toString()}#listings`;
 }
 
+/** 検索条件に従ってカテゴリと公開出品を取得し、一覧・空状態・取得エラーを表示する。 */
 export default async function HomePage({ searchParams }: { searchParams: SearchParams }) {
   const { q, categoryId, sort = "ending", offset = "0" } = await searchParams;
   const query = new URLSearchParams({ sort, limit: String(PAGE_SIZE), offset });
@@ -118,7 +120,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
           <Link className={`category${categoryId ? "" : " active"}`} href={href({ q, sort })}>
             <span>✦</span>すべて
           </Link>
-          {categories.map((c) => (
+          {categories.map(/* 検索条件を保ったカテゴリ切り替えリンクを表示する。 */ (c) => (
             <Link
               key={c.id}
               className={`category${categoryId === String(c.id) ? " active" : ""}`}
@@ -139,7 +141,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
             <p className="section-sub">あなたの「好き」に出会えるかも。</p>
           </div>
           <nav className="sort-wrap" aria-label="並び替え">
-            {SORTS.map(([value, label]) => (
+            {SORTS.map(/* 検索条件を保った並び順の選択リンクを表示する。 */ ([value, label]) => (
               <Link
                 key={value}
                 href={href({ q, categoryId, sort: value })}
@@ -167,7 +169,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
         ) : (
           <>
             <div className="listing-grid">
-              {page.items.map((item) => (
+              {page.items.map(/* 取得済みの出品ごとに詳細へ進める一覧カードを表示する。 */ (item) => (
                 <ListingCard key={item.id} item={item} />
               ))}
             </div>

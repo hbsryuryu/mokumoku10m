@@ -27,6 +27,7 @@ class Settings(BaseSettings):
 
     @property
     def google_enabled(self) -> bool:
+        """Googleログインに必要な3つの設定が揃っているかを判定する。"""
         return bool(self.google_client_id and self.google_client_secret and self.google_redirect_uri)
     # ローカル画面の配信元。Dockerでは /frontend を指定する。
     frontend_directory: str | None = None
@@ -38,6 +39,7 @@ class Settings(BaseSettings):
 
     @property
     def allowed_origin_set(self) -> set[str]:
+        """許可Originのカンマ区切り設定を正規化し、接続元検証用の集合にする。"""
         return {o.strip().rstrip("/") for o in self.allowed_origins.split(",") if o.strip()}
 
     # セッションの有効期間（時間）。仮の値（最後の操作からではなく、発行から30日）。
@@ -49,16 +51,19 @@ class Settings(BaseSettings):
 
     @property
     def is_local(self) -> bool:
+        """開発限定機能を許可できる実行環境かを判定する。"""
         return self.app_env == "local"
 
     @property
     def session_cookie_secure(self) -> bool:
         # ローカル（http://localhost）以外では Secure 属性を付ける。
+        """ローカルHTTP以外ではCookieのHTTPS送信を必須にする。"""
         return not self.is_local
 
     @property
     def session_cookie_name(self) -> str:
         # `__Host-` 接頭辞は Secure が必須のため、ローカルでは使わない。
+        """本番ではホスト限定Cookie名を使い、ローカルHTTPと区別する。"""
         return "__Host-session" if self.session_cookie_secure else "session"
 
 
@@ -90,4 +95,5 @@ def validate_settings(settings: Settings) -> None:
 
 @lru_cache
 def get_settings() -> Settings:
+    """環境変数から読み込んだ設定をキャッシュし、各リクエストで共通の設定を使う。"""
     return Settings()

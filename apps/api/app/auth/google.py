@@ -35,10 +35,12 @@ _lock = threading.Lock()
 
 
 def digest(value: str) -> str:
+    """認証要求とブラウザ照合値を、生の値をDBに残さず比較できるSHA-256に変換する。"""
     return hashlib.sha256(value.encode()).hexdigest()
 
 
 def safe_return_path(value: str) -> str:
+    """認証後の外部誘導や認証経路への循環を防ぎ、安全なサイト内パスだけを返す。"""
     decoded = unquote(value)
     if (
         len(value) > 1500
@@ -56,11 +58,13 @@ def safe_return_path(value: str) -> str:
 
 
 def cookie_name(settings: Settings) -> str:
+    """認証開始元のブラウザを照合するCookie名を環境別に選ぶ。"""
     return "oauth_browser" if settings.is_local else "__Host-oauth_browser"
 
 
 def rate_limit(request: Request):
     # 初期の単一APIプロセス向け。プロキシ由来の任意IPヘッダーは信用しない。
+    """認証開始とcallbackの合計を接続元ごとに制限し、超過時は429で拒否する。"""
     key = request.client.host if request.client else "unknown"
     now = time.monotonic()
     with _lock:
@@ -79,6 +83,7 @@ def rate_limit(request: Request):
 
 @router.get("/options")
 def options(settings: Settings = Depends(get_settings)):
+    """GET /auth/options: 未認証の画面へ利用可能なログイン方式だけを返す。秘密は返さない。"""
     return JSONResponse(
         {
             "googleEnabled": settings.google_enabled,
@@ -95,6 +100,11 @@ def start(
     db: DbSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
+    """GET /auth/google/start: 未認証からGoogle認証を開始する。
+
+    認証要求を10分期限でDBへコミットし、ブラウザ照合Cookieを発行してGoogleへ誘導する。
+    設定不足は503、レート超過は429で拒否する。
+    """
     if not settings.google_enabled:
         raise ApiError(503, "GOOGLE_NOT_CONFIGURED", "Googleログインの設定が必要です")
     rate_limit(request)
@@ -140,6 +150,7 @@ def start(
 
 
 def load_google_keys():
+    """固定のGoogle公開鍵URLからIDトークン署名検証用の鍵を取得する。通信失敗は呼出元へ伝える。"""
     with httpx.Client(timeout=10, follow_redirects=False) as client:
         response = client.get(JWKS_URL)
         response.raise_for_status()
@@ -148,6 +159,10 @@ def load_google_keys():
 
 def exchange_and_verify(code: str, attempt: OAuthAttempt, settings: Settings) -> dict:
     # 外部URLは固定。トークンのjku等や利用者入力から取得先を決めない。
+    """認可コードをPKCE付きで交換し、署名・必須claim・メール確認済み状態を検証する。
+
+    検証済みclaimのみを返し、通信・検証失敗はcallback側の安全なエラー処理へ伝える。
+    """
     with OAuth2Client(
         settings.google_client_id,
         settings.google_client_secret,
@@ -191,7 +206,12 @@ def exchange_and_verify(code: str, attempt: OAuthAttempt, settings: Settings) ->
 
 
 def google_member(db: DbSession, claims: dict) -> User:
+    """検証済みのGoogle subに対応する会員を取得し、初回なら登録する。
+
+    メール一致で統合せず、停止・退会会員は拒否する。認証情報の更新は呼出元がコミットする。
+    """
     def identity():
+        """メールではなくGoogleのsubで既存の認証IDと会員を検索する。"""
         return db.scalar(
             select(AuthIdentity).where(
                 AuthIdentity.provider == "google",
@@ -237,6 +257,12 @@ def callback(
     db: DbSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
+    """GET /auth/google/callback: Googleからの戻りを検証しアプリのログインを確定する。
+
+    事前ログインは不要だがstate・ブラウザ照合・期限・一度限りの消費を必須とする。
+    認証要求の消費を先にコミットし、会員・新セッション・旧セッション失効を後でコミットする。
+    失敗時は未確定の変更を戻し、安全なエラー画面へ誘導する。
+    """
     if not settings.google_enabled:
         raise ApiError(503, "GOOGLE_NOT_CONFIGURED", "Googleログインの設定が必要です")
     rate_limit(request)

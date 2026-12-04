@@ -43,6 +43,7 @@ class FinalizeResult:
 
 
 def _close(auction: Auction, listing: Listing, now: datetime, reason: str) -> None:
+    """出品とオークションを終了状態に揃え、終了理由・時刻・版を更新する。コミットは呼出元が行う。"""
     auction.status = "ended"
     auction.end_reason = reason
     auction.ended_at = now

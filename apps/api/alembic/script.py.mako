@@ -17,8 +17,10 @@ depends_on: Union[str, Sequence[str], None] = ${repr(depends_on)}
 
 
 def upgrade() -> None:
+    """このリビジョンのスキーマ変更を適用する。生成後に対象テーブルとデータへの影響を具体化する。"""
     ${upgrades if upgrades else "pass"}
 
 
 def downgrade() -> None:
+    """このリビジョンの変更を戻す。生成後に削除対象とデータ損失の有無を具体化する。"""
     ${downgrades if downgrades else "pass"}

@@ -35,6 +35,7 @@ class UTCDateTime(TypeDecorator):
     cache_ok = True
 
     def process_bind_param(self, value: datetime | None, dialect):
+        """保存する日時をUTCへ変換し、タイムゾーンが不明な入力は拒否する。"""
         if value is None:
             return None
         if value.tzinfo is None:
@@ -42,6 +43,7 @@ class UTCDateTime(TypeDecorator):
         return value.astimezone(timezone.utc)
 
     def process_result_value(self, value: datetime | None, dialect):
+        """SQLiteで失われるタイムゾーンをUTCとして補い、取得日時を統一する。"""
         if value is None:
             return None
         if value.tzinfo is None:
@@ -51,10 +53,12 @@ class UTCDateTime(TypeDecorator):
 
 
 def utcnow() -> datetime:
+    """保存日時や締切判定に使う、タイムゾーン付きのUTC現在時刻を返す。"""
     return datetime.now(timezone.utc)
 
 
 def _create_engine(url: str) -> Engine:
+    """接続先に合わせてDBエンジンを作成し、SQLiteの外部キーとWALを設定する。"""
     if url.startswith("sqlite"):
         # FastAPI はリクエストを別スレッドで処理するため、SQLite3 の同一スレッド制限を外す。
         engine = create_engine(url, connect_args={"check_same_thread": False})
@@ -62,6 +66,7 @@ def _create_engine(url: str) -> Engine:
         @event.listens_for(engine, "connect")
         def _set_sqlite_pragmas(dbapi_connection, _connection_record):
             # ADR-0006: 外部キー制約を有効にし（標準では無効）、WAL で読み書きを並行させる。
+            """SQLite接続ごとに外部キー制約とWALを有効にし、整合性と並行読み書きを確保する。"""
             cursor = dbapi_connection.cursor()
             cursor.execute("PRAGMA foreign_keys = ON")
             cursor.execute("PRAGMA journal_mode = WAL")

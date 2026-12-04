@@ -18,6 +18,7 @@ pytestmark = pytest.mark.skipif(engine.dialect.name != "sqlite", reason="SQLite3
 
 
 def make_auction(db) -> Auction:
+    """ロック検証用の会員・公開出品・開催中オークションを保存してコミットし、別接続からも参照できるようにする。"""
     user = User(display_name="seller")
     db.add(user)
     db.flush()
@@ -50,6 +51,7 @@ def make_auction(db) -> Auction:
 
 
 def other_connection_can_start_writing() -> bool:
+    """別DB接続から書込み開始できるか試し、ロックが効く範囲を確認する。"""
     path = engine.url.database
     other = sqlite3.connect(path, timeout=0, isolation_level=None)
     try:
@@ -64,6 +66,7 @@ def other_connection_can_start_writing() -> bool:
 
 
 def test_lock_blocks_other_writers_until_commit():
+    """ロック取得からコミットまで別接続の書込みが待たされることを確認する。"""
     with SessionLocal() as db:
         auction_id = make_auction(db).id
 
@@ -78,6 +81,7 @@ def test_lock_blocks_other_writers_until_commit():
 
 
 def test_lock_rereads_latest_state():
+    """ロック取得後に他接続が確定した最新状態を読み直すことを確認する。"""
     with SessionLocal() as db:
         auction_id = make_auction(db).id
 
@@ -92,6 +96,7 @@ def test_lock_rereads_latest_state():
 
 
 def test_lock_refuses_when_unsaved_changes_exist():
+    """未保存の変更があるセッションでロックを取り直して変更を失わないよう拒否することを確認する。"""
     with SessionLocal() as db:
         db.add(User(display_name="unsaved"))
         with pytest.raises(LockOrderError):
@@ -100,6 +105,7 @@ def test_lock_refuses_when_unsaved_changes_exist():
 
 
 def test_normal_transactions_do_not_block_writers():
+    """通常の読取りトランザクションが別接続の書込みを妨げないことを確認する。"""
     with SessionLocal() as db:
         db.scalar(select(User))
         assert other_connection_can_start_writing() is True

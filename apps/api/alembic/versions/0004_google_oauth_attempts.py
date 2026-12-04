@@ -11,6 +11,7 @@ depends_on = None
 
 
 def upgrade():
+    """Google認証中の一時要求を保持するoauth_attemptsテーブルを追加する。"""
     op.create_table(
         "oauth_attempts",
         sa.Column("state_hash", sa.String(64), primary_key=True),
@@ -24,4 +25,5 @@ def upgrade():
 
 
 def downgrade():
+    """認証途中の要求テーブルを削除する。会員・セッション・取引は削除しない。"""
     op.drop_table("oauth_attempts")

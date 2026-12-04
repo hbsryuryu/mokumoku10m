@@ -20,6 +20,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
+    """入札履歴・冪等性記録・取引テーブルと価格集計列を追加する。"""
     op.create_table('bids',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('auction_id', sa.Integer(), nullable=False),
@@ -98,6 +99,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """入札・冪等性・取引テーブルと集計列を削除する。履歴と取引データは失われる。"""
     with op.batch_alter_table('auctions', schema=None) as batch_op:
         batch_op.drop_constraint(op.f('ck_auctions_bid_count_non_negative'), type_='check')
         batch_op.drop_constraint(op.f('ck_auctions_current_price_range'), type_='check')

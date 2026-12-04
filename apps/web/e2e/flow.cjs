@@ -11,14 +11,15 @@ const { chromium } = require("playwright");
 const WEB = process.env.WEB_URL || "http://localhost:3000";
 // 開発用の DB はデータが残るので、実行ごとに商品名を変えて区別する
 const RUN = Date.now().toString(36);
-const log = (...a) => console.log("✔", ...a);
+const log = /* 完了したブラウザ検証の段階を標準出力へ表示する。 */ (...a) => console.log("✔", ...a);
 const errors = [];
 
+/** ブラウザコンテキストを分離してテスト会員でログインし、独立した操作画面を返す。 */
 async function newUser(browser, name) {
   const context = await browser.newContext({ locale: "ja-JP" });
   const page = await context.newPage();
-  page.on("pageerror", (e) => errors.push(`${name}: ${e.message}`));
-  page.on("console", (m) => m.type() === "error" && !/status of (401|409)/.test(m.text()) && errors.push(`${name} console: ${m.text()}`));
+  page.on("pageerror", /* 利用者ごとの未処理例外を集め、画面の不具合を検出する。 */ (e) => errors.push(`${name}: ${e.message}`));
+  page.on("console", /* 想定済みのHTTPエラー以外のコンソール異常を利用者名付きで収集する。 */ (m) => m.type() === "error" && !/status of (401|409)/.test(m.text()) && errors.push(`${name} console: ${m.text()}`));
   await page.goto(`${WEB}/login`);
   await page.getByLabel("表示名").fill(name);
   await page.getByRole("button", { name: /ログイン/ }).click();
@@ -28,6 +29,7 @@ async function newUser(browser, name) {
   return page;
 }
 
+/** 出品入力・保存・公開を画面から操作し、オークションを準備する。 */
 async function sell(page, { title, start, buyout }) {
   await page.goto(`${WEB}/sell`);
   await page.getByLabel(/商品名/).fill(title);
@@ -43,6 +45,7 @@ async function sell(page, { title, start, buyout }) {
   return page.url();
 }
 
+/** 最高入札額の入力から確認・確定まで操作し、結果文言を検証する。 */
 async function bid(page, url, amount, expectText) {
   await page.goto(url);
   await page.getByLabel(/最高入札額/).fill(String(amount));
@@ -53,12 +56,12 @@ async function bid(page, url, amount, expectText) {
   log(`入札 ${amount}円 → 「${expectText}」`);
 }
 
-(async () => {
+(/* 出品・自動入札・即決・早期終了・取引・権限制御・モバイル表示を一巡検証する。 */ async () => {
   const browser = await chromium.launch({ channel: "msedge", headless: true });
   try {
     // 0. ゲストでトップ
     const guest = await (await browser.newContext()).newPage();
-    guest.on("pageerror", (e) => errors.push(`guest: ${e.message}`));
+    guest.on("pageerror", /* ゲスト画面の未処理例外も検証失敗として収集する。 */ (e) => errors.push(`guest: ${e.message}`));
     await guest.goto(WEB);
     await guest.getByText("好きなものが、").waitFor();
     log("トップ（ゲスト）");
@@ -87,7 +90,7 @@ async function bid(page, url, amount, expectText) {
     const url2 = await sell(seller, { title: `E2E木の椅子-${RUN}`, start: 1000 });
     await bid(a, url2, 3000, "あなたが最高額入札者です");
     await bid(b, url2, 2500, "ほかの方の最高入札額のほうが高い");
-    seller.once("dialog", (d) => d.accept());
+    seller.once("dialog", /* 早期終了の確認ダイアログへ同意し、落札確定後の表示を検証する。 */ (d) => d.accept());
     await seller.goto(url2);
     await seller.getByRole("button", { name: "早期終了する" }).click();
     await seller.getByText(/¥2,600 で落札されました/).waitFor();
@@ -130,7 +133,7 @@ async function bid(page, url, amount, expectText) {
     // 7. モバイル幅で表示が崩れない（横スクロールがない）
     const mobile = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
     await mobile.goto(url3);
-    const overflow = await mobile.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    const overflow = await mobile.evaluate(/* 画面の実幅と表示幅の差を取り、モバイルで横はみ出しがないか検証する。 */ () => document.documentElement.scrollWidth - window.innerWidth);
     if (overflow > 1) throw new Error(`モバイルで横にはみ出している: ${overflow}px`);
     log("モバイル幅（390px）で横スクロールなし");
 
@@ -139,7 +142,7 @@ async function bid(page, url, amount, expectText) {
   } finally {
     await browser.close();
   }
-})().catch((e) => {
+})().catch(/* 実行失敗を表示し、CIや呼出元へ非ゼロ終了コードを返す。 */ (e) => {
   console.error("✘ E2E 失敗:", e.message);
   process.exit(1);
 });
