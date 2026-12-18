@@ -14,29 +14,98 @@
 - ブラウザだけで完結する方式（ID トークンをフロントで受け取って使う方式）は採らない。サーバーでトークンを検証し、サーバー側のセッションを発行する。
 - 要求するスコープは `openid email profile` のみ。
 
+### Googleログインからセッション発行まで
+
+以下は現在の実装の処理順を示す。Googleによる認証と、アプリ内のログイン状態の管理を分けている。
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor U as ユーザー
-    participant W as ブラウザ（フロント）
-    participant S as バックエンド
+    actor U as 利用者
+    participant W as 画面・ブラウザ
+    participant S as FastAPI
     participant G as Google
-    U->>W: 「Google でログイン」を押す
-    W->>S: GET /api/v1/auth/google/start?return_to=/items/123
-    S->>S: state・nonce・PKCE を生成して一時保存
-    S-->>W: 302 → Google の認可画面
-    W->>G: 認可リクエスト（client_id, redirect_uri, scope, state, nonce, code_challenge）
-    U->>G: アカウントを選んで同意
-    G-->>W: 302 → /api/v1/auth/google/callback?code=...&state=...
+    participant D as アプリDB
+    U->>W: 「Googleでログイン」を押す
+    W->>S: GET /api/v1/auth/google/start?return_to=/me
+    S->>D: state・ブラウザ照合値のハッシュ、nonce、PKCE verifier、戻り先を保存（有効10分）
+    S-->>W: 照合用Cookieを発行し、Googleへ302
+    W->>G: 認可要求（state、nonce、PKCE challenge等）
+    U->>G: アカウント選択・同意
+    G-->>W: 認可コードとstateを付けてサイトへ戻す
     W->>S: GET /api/v1/auth/google/callback
-    S->>S: state を照合
-    S->>G: code ＋ code_verifier でトークン交換
-    G-->>S: ID トークン
-    S->>S: ID トークンを検証（署名・iss・aud・exp・nonce・email_verified）
-    S->>S: (provider, sub) で AuthIdentity を検索 → なければ User を作成
-    S->>S: 利用停止チェック → セッション作成
-    S-->>W: 302 → return_to（初回はニックネーム設定へ）＋ Set-Cookie
+    S->>D: 開始したブラウザを照合し、期限内の認証要求を一回限りで消費
+    S->>G: codeとPKCE verifierでトークン交換
+    G-->>S: IDトークン
+    S->>G: 署名検証用の公開鍵を取得
+    G-->>S: 公開鍵
+    S->>S: 署名・iss・aud・exp・iat・sub・nonce・email等を検証
+    alt 初回ログイン
+        S->>D: GoogleのsubでUserとAuthIdentityを作成
+    else 登録済み
+        S->>D: Googleのsubで既存会員を取得
+    end
+    S->>S: 利用停止・退会状態を確認
+    S->>D: 最終ログイン日時を更新し、以前のブラウザセッションを失効
+    S->>D: 新しいセッションのハッシュ・会員ID・期限を保存してコミット
+    S-->>W: セッションCookieを発行し、WEB_ORIGINへ302（照合用Cookieは削除）
+    alt 公開ニックネームが未設定
+        W-->>U: ニックネーム設定画面
+        U->>W: 公開ニックネームを入力
+        W->>S: PATCH /api/v1/me
+        S->>D: 本人の公開ニックネームを保存
+        S-->>W: 会員情報
+        W-->>U: 元の画面へ戻る
+    else 公開ニックネーム設定済み
+        W-->>U: 元の画面へ戻る
+    end
 ```
+
+- 図は成功時の流れ。Cookie・state・期限・トークン検証の失敗やGoogle側のキャンセルでは、処理を中断し、新しいセッションを発行しない。停止・退会済み会員にも発行しない。消費済みの認証要求は再利用せず、開始からやり直す。
+- 認証開始・callbackにはレート制限を適用し、設定不足・過剰要求はそれぞれ503・429で拒否する。戻り先は安全なサイト内パスと設定済みWEB_ORIGINだけを使用する。
+- 画面はNext.jsから `/api/*` をFastAPIへ転送する。GoogleからのcallbackはGOOGLE_REDIRECT_URIに従う。ローカル既定値では画面はlocalhost:3000、callbackはlocalhost:8000で、同じlocalhostのCookieを共有する。
+- Googleのパスワードをアプリに送信・保存しない。Googleの氏名・写真を公開プロフィールとして自動保存しない。開発用会員とGoogle会員は同名・同メールでも統合しない。
+
+### ログイン後のAPI呼び出しとログアウト
+
+ログイン後の会員判定はアプリのセッションで行い、操作のたびにGoogleへ問い合わせない。
+
+```mermaid
+flowchart TD
+    A["会員としてAPIを呼ぶ"] --> B["ブラウザがセッションCookieを送信"]
+    B --> C{"Cookieがある？"}
+    C -->|いいえ| X["401：ログインが必要"]
+    C -->|はい| D["Cookieの値をSHA-256でハッシュ化し、DBのSessionを検索"]
+    D --> E{"存在する・期限内・未失効？"}
+    E -->|いいえ| X
+    E -->|はい| F{"会員が利用可能？"}
+    F -->|いいえ| X
+    F -->|はい| G["会員を特定し、操作ごとの権限・所有者・状態を検証"]
+    G --> H["許可された処理を実行"]
+    L["POST /api/v1/auth/logout"] --> M["有効なセッションと会員を確認"]
+    M --> N["DBのrevoked_atを設定してコミット"]
+    N --> O["ブラウザのセッションCookieを削除"]
+    O --> P["古いCookieを再送しても認証不可"]
+```
+
+ゲストも使えるAPIでは、無効なセッションをゲストとして扱う。会員専用APIでは401を返す。利用停止・退会は各要求で確認するため、Cookieの期限が残っていても会員として操作できない。ログアウトは対象のアプリセッションを失効させ、Googleアカウント自体のログアウトや全端末の一括ログアウトは行わない。
+
+### DBに残る情報と実装箇所
+
+| テーブル | 保存する情報・用途 |
+|---|---|
+| User | アプリ会員ID、公開ニックネーム、状態・権限 |
+| AuthIdentity | Googleのsubと会員の対応、メール・確認状態、最終ログイン日時 |
+| Session | 会員ID、セッション値のハッシュ、発行日時、有効期限、失効日時 |
+| OAuthAttempt | 認証途中の一時情報。有効10分、一回限りで消費 |
+
+AuthIdentityの最終ログイン日時は更新される値で、全件の履歴ではない。Sessionには成功時の発行記録が残るが、専用のログイン監査履歴ではない。失効日時は再ログインでも設定されるため、必ずしもログアウト日時を意味しない。ログイン失敗・IPアドレス・使用端末の監査履歴は現在保存していない。
+
+- [Google認証の開始・callback](../../apps/api/app/auth/google.py)
+- [セッション作成・照合・Cookie管理](../../apps/api/app/auth/sessions.py)
+- [要求ごとの会員判定](../../apps/api/app/auth/deps.py)
+- [会員取得・ニックネーム設定・ログアウト](../../apps/api/app/auth/router.py)
+- [Next.jsのログイン・初回設定画面](../../apps/web/app/login/page.tsx)
 
 ## API
 
@@ -79,7 +148,7 @@ AGENTS.md 4章の `User` / `AuthIdentity` を具体化し、`Session` を追加�
 - Cookie の属性：`HttpOnly`・`Secure`・`SameSite=Lax`・`Path=/`。`__Host-` 接頭辞を使う
   - `SameSite=Lax` にするのは、Google からのリダイレクト（トップレベルの GET）でも Cookie を送るため
 - ログインのたびに新しいセッション ID を発行する（セッション固定攻撃の対策）
-- ログアウトや利用停止のときは、サーバー側の `Session` を無効化する
+- ログアウト時は対象の `Session.revoked_at` を設定する。利用停止・退会は各要求で会員状態を確認し、セッションが残っていても認証を拒否する
 - 有効期限：未決（要件の未決事項を参照）
 
 ## 検証・セキュリティ

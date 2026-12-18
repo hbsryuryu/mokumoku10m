@@ -4,6 +4,7 @@ import logging
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -297,3 +298,62 @@ def test_auth_access_log_hides_callback_query():
         log_filter.filter(record)
     assert "SECRET" not in record.getMessage()
     assert "PRIVATE" not in record.getMessage()
+
+
+@pytest.mark.parametrize("missing", ["iss", "aud", "exp", "iat", "sub", "nonce", "email", "email_verified"])
+def test_missing_claim_rejected(google_client, signer, db, missing):
+    state, nonce = begin(google_client)
+    # 同じ署名用鍵で、必須claimを除いたトークンを生成する。
+    original_encode = jwt.encode
+
+    def without_claim(header, claims, key):
+        claims = dict(claims)
+        claims.pop(missing)
+        return original_encode(header, claims, key)
+
+    with patch.object(jwt, "encode", side_effect=without_claim):
+        signer(nonce)
+    assert "authError=failed" in finish(google_client, state).headers["location"]
+    assert db.scalar(select(func.count()).select_from(User)) == 0
+    assert db.scalar(select(func.count()).select_from(Session)) == 0
+
+
+@pytest.mark.parametrize("claims", [
+    {"iat": 4102444800}, {"sub": 123}, {"sub": "x" * 256},
+    {"email": 123}, {"email": "x" * 321},
+])
+def test_identity_claim_boundaries(google_client, signer, db, claims):
+    state, nonce = begin(google_client)
+    signer(nonce, **claims)
+    assert "authError=failed" in finish(google_client, state).headers["location"]
+    assert db.scalar(select(func.count()).select_from(User)) == 0
+    assert db.scalar(select(func.count()).select_from(Session)) == 0
+
+
+@pytest.mark.parametrize("status", ["suspended", "withdrawn"])
+def test_inactive_member_existing_session_and_relogin(google_client, signer, db, status):
+    state, nonce = begin(google_client)
+    signer(nonce)
+    finish(google_client, state)
+    user = db.scalar(select(User))
+    user.status = status
+    db.commit()
+    assert google_client.get("/api/v1/me").status_code == 401
+    state, nonce = begin(google_client)
+    signer(nonce)
+    assert "authError=suspended" in finish(google_client, state).headers["location"]
+    assert db.scalar(select(func.count()).select_from(Session)) == 1
+
+
+@pytest.mark.parametrize("offset,accepted", [(-1, False), (0, False), (1, True)])
+def test_oauth_attempt_exact_expiry(google_client, signer, db, monkeypatch, offset, accepted):
+    state, nonce = begin(google_client)
+    signer(nonce)
+    now = utcnow()
+    attempt = db.get(OAuthAttempt, google.digest(state))
+    attempt.expires_at = now + timedelta(microseconds=offset)
+    db.commit()
+    monkeypatch.setattr(google, "utcnow", lambda: now)
+    response = finish(google_client, state)
+    assert ("setup=1" in response.headers["location"]) is accepted
+    assert db.scalar(select(func.count()).select_from(Session)) == int(accepted)
