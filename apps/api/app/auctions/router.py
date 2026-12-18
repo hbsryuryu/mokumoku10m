@@ -25,7 +25,7 @@ def end_early(
     user: User = Depends(get_current_user),
     db: DbSession = Depends(get_db),
 ):
-    """出品者が終了日時より前にオークションを終了する。入札があれば最高額入札者が現在の価格で落札する。"""
+    """認証済み出品者本人が終了日時より前にオークションを終了する。入札があれば最高額入札者が現在の価格で落札する。"""
     return to_listing_out(service.end_early(db, user, listing_id, body.expected_version))
 
 
@@ -45,7 +45,7 @@ def my_orders(
     user: User = Depends(get_current_user),
     db: DbSession = Depends(get_db),
 ):
-    """自分が落札した・落札された取引（新しい順）。最小限の項目だけ返す（取引の詳細・操作は ORD で作る）。"""
+    """認証済み本人が落札者または出品者である取引だけを新しい順で返す。最小限の項目だけ返す（取引の詳細・操作は ORD で作る）。"""
     orders = db.scalars(
         select(Order)
         .where(or_(Order.buyer_id == user.id, Order.seller_id == user.id))

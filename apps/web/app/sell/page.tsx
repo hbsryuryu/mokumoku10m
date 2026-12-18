@@ -23,6 +23,7 @@ const DURATIONS = [
   [168, "7日"],
 ] as const;
 
+/** ログイン済み会員の出品入力・下書き保存・公開を提供し、入力エラーを項目ごとに表示する。 */
 export default function SellPage() {
   const { me, loading } = useMe();
   const router = useRouter();
@@ -43,13 +44,13 @@ export default function SellPage() {
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
+  useEffect(/* 出品入力に使うカテゴリを初回表示で取得する。 */ () => {
     apiFetch<Category[]>("/categories")
-      .then((list) => {
+      .then(/* カテゴリ一覧を反映し、未選択なら初期カテゴリを設定する。 */ (list) => {
         setCategories(list);
-        setForm((f) => ({ ...f, categoryId: f.categoryId || String(list[0]?.id ?? "") }));
+        setForm(/* 他の入力値を維持したまま、未設定のカテゴリだけを補う。 */ (f) => ({ ...f, categoryId: f.categoryId || String(list[0]?.id ?? "") }));
       })
-      .catch(() => setMessage("カテゴリを読み込めませんでした"));
+      .catch(/* カテゴリの取得失敗を表示して入力できない理由を案内する。 */ () => setMessage("カテゴリを読み込めませんでした"));
   }, []);
 
   if (loading) return <main className="page">読み込み中…</main>;
@@ -64,9 +65,10 @@ export default function SellPage() {
     );
   }
 
-  const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
-    setForm((f) => ({ ...f, [key]: e.target.value }));
+  const set = /* 指定された入力項目だけを更新するイベントハンドラを作る。 */ (key: keyof typeof form) => /* 入力イベントから項目の新しい値を取り出してフォーム状態へ渡す。 */ (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
+    setForm(/* 他の入力値を維持して、対象項目の値だけを更新する。 */ (f) => ({ ...f, [key]: e.target.value }));
 
+  /** 下書きを作成し、指定時は公開して詳細へ移動する。APIの入力エラーはフォームへ戻す。 */
   async function submit(publish: boolean) {
     setBusy(true);
     setErrors({});
@@ -95,7 +97,7 @@ export default function SellPage() {
     }
   }
 
-  const err = (field: string) => errors[field] && <p className="field-error">{errors[field]}</p>;
+  const err = /* 指定入力欄に対応するエラーメッセージがある場合だけ表示する。 */ (field: string) => errors[field] && <p className="field-error">{errors[field]}</p>;
 
   return (
     <main className="page">
@@ -103,7 +105,7 @@ export default function SellPage() {
       <p className="page-lead">次に大切にしてくれる人へ、届けましょう。</p>
       <form
         className="panel form-grid"
-        onSubmit={(e) => {
+        onSubmit={/* 通常のフォーム遷移を止め、公開を伴う保存処理を開始する。 */ (e) => {
           e.preventDefault();
           void submit(true);
         }}
@@ -118,7 +120,7 @@ export default function SellPage() {
 
         <label htmlFor="category">カテゴリ</label>
         <select id="category" className="form-input" value={form.categoryId} onChange={set("categoryId")}>
-          {categories.map((c) => (
+          {categories.map(/* 取得したカテゴリを選択肢として表示する。 */ (c) => (
             <option key={c.id} value={c.id}>{c.name}</option>
           ))}
         </select>
@@ -126,7 +128,7 @@ export default function SellPage() {
 
         <label htmlFor="condition">商品の状態</label>
         <select id="condition" className="form-input" value={form.condition} onChange={set("condition")}>
-          {CONDITIONS.map(([value, label]) => (
+          {CONDITIONS.map(/* 商品の状態コードと日本語ラベルを選択肢として表示する。 */ ([value, label]) => (
             <option key={value} value={value}>{label}</option>
           ))}
         </select>
@@ -151,13 +153,13 @@ export default function SellPage() {
 
         <label htmlFor="duration">開催期間</label>
         <select id="duration" className="form-input" value={form.durationHours} onChange={set("durationHours")}>
-          {DURATIONS.map(([hours, label]) => (
+          {DURATIONS.map(/* 開催期間を時間数と日本語ラベルの選択肢として表示する。 */ ([hours, label]) => (
             <option key={hours} value={hours}>{label}</option>
           ))}
         </select>
 
         <label className="check-row">
-          <input type="checkbox" checked={form.autoExtension} onChange={(e) => setForm((f) => ({ ...f, autoExtension: e.target.checked }))} />
+          <input type="checkbox" checked={form.autoExtension} onChange={/* 自動延長チェックの変更を出品フォームへ反映する。 */ (e) => setForm(/* 他の入力値を維持したまま自動延長の有効・無効だけを更新する。 */ (f) => ({ ...f, autoExtension: e.target.checked }))} />
           自動延長あり（終了5分前以降に価格が上がると5分延長）
         </label>
 
@@ -167,7 +169,7 @@ export default function SellPage() {
           <button className="primary-link" type="submit" disabled={busy}>
             出品する（公開） <span>↗</span>
           </button>
-          <button className="secondary-button" type="button" disabled={busy} onClick={() => void submit(false)}>
+          <button className="secondary-button" type="button" disabled={busy} onClick={/* 公開せず下書きとして保存する処理を開始する。 */ () => void submit(false)}>
             下書きとして保存
           </button>
         </div>

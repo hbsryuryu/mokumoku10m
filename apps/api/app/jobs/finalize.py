@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 
 
 def run_once() -> list[FinalizeResult]:
+    """専用DBセッションで期限到来分を一巡処理し、終了結果の件数をログに残す。"""
     with SessionLocal() as db:
         results = finalize_due_auctions(db)
     if results:
@@ -36,6 +37,7 @@ async def run_forever(interval_seconds: int) -> None:
 
 
 def main() -> None:
+    """終了処理の手動実行用入口として1回処理し、結果の件数を標準出力へ表示する。"""
     logging.basicConfig(level=logging.INFO)
     results = run_once()
     counts = Counter(r.outcome for r in results)

@@ -21,6 +21,7 @@ class MeResponse(ApiModel):
 
 
 def to_me(user: User) -> MeResponse:
+    """会員の内部モデルから、画面へ公開するID・ニックネーム・ロールだけを取り出す。"""
     return MeResponse(id=user.id, display_name=user.display_name, role=user.role)
 
 
@@ -36,12 +37,14 @@ class NicknameRequest(ApiModel):
     @field_validator("display_name", mode="before")
     @classmethod
     def trim_name(cls, value):
+        """前後空白を除いてから文字数検証し、空白だけのニックネーム登録を防ぐ。"""
         return value.strip() if isinstance(value, str) else value
 
 
 @router.patch("/me", response_model=MeResponse)
 def update_me(body: NicknameRequest, user: User = Depends(get_current_user),
               db: DbSession = Depends(get_db)):
+    """PATCH /me: 認証済み本人の公開ニックネームを保存・コミットし、更新後の会員情報を返す。"""
     user.display_name = body.display_name
     db.commit()
     return to_me(user)

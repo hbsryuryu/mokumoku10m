@@ -12,15 +12,17 @@ import { ApiError, apiFetch, apiPost } from "@/lib/api-client";
 import { formatYen, remainingLabel } from "@/lib/format";
 import type { BidResult, Listing, OrderSummary } from "@/lib/types";
 
+/** 残り時間の表示を定期更新するため、現在時刻を共有する。終了確定はサーバーに任せる。 */
 function useNow(intervalMs = 30_000) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), intervalMs);
-    return () => clearInterval(timer);
+  const [now, setNow] = useState(/* 初回表示時点の時刻を状態の初期値として取得する。 */ () => Date.now());
+  useEffect(/* 現在時刻の更新タイマーを開始し、画面から外れたら解除する。 */ () => {
+    const timer = setInterval(/* 表示用の現在時刻を更新して残り時間を再計算させる。 */ () => setNow(Date.now()), intervalMs);
+    return /* 不要になったタイマーを止め、画面離脱後の更新を防ぐ。 */ () => clearInterval(timer);
   }, [intervalMs]);
   return now;
 }
 
+/** 出品の状態と本人の役割に応じて価格・入札・出品者操作・落札結果を表示する。 */
 export function AuctionPanel({ listing }: { listing: Listing }) {
   const { me, loading } = useMe();
   const router = useRouter();
@@ -56,12 +58,12 @@ export function AuctionPanel({ listing }: { listing: Listing }) {
       {!isActive && auction && <Result listing={listing} />}
 
       {loading ? null : isSeller ? (
-        <SellerActions listing={listing} onDone={() => router.refresh()} />
+        <SellerActions listing={listing} onDone={/* 出品者操作後にサーバーの最新の出品状態を取得し直す。 */ () => router.refresh()} />
       ) : isActive ? (
         me ? (
           <BidForm
             listing={listing}
-            onBid={(result) => {
+            onBid={/* 入札の応答を表示状態へ反映し、最新価格と締切をサーバーから取得し直す。 */ (result) => {
               setLastBid(result);
               router.refresh();
             }}
@@ -85,6 +87,7 @@ const RESULT_MESSAGES: Record<BidResult["result"], string> = {
   won: "即決価格で落札しました！",
 };
 
+/** 最高入札額の入力・確認・確定と、安全な再送・エラー表示を提供する。 */
 function BidForm({ listing, onBid }: { listing: Listing; onBid: (result: BidResult | null) => void }) {
   const auction = listing.auction!;
   const [amount, setAmount] = useState(String(auction.minimumBidYen));
@@ -96,6 +99,7 @@ function BidForm({ listing, onBid }: { listing: Listing; onBid: (result: BidResu
   const value = Number(amount);
   const isBuyout = auction.buyoutPriceYen !== null && value >= auction.buyoutPriceYen;
 
+  /** 入札内容の確認を開始し、同じ確定操作で使う冪等性キーを生成する。 */
   function startConfirm(event: React.FormEvent) {
     event.preventDefault();
     setError(null);
@@ -103,6 +107,7 @@ function BidForm({ listing, onBid }: { listing: Listing; onBid: (result: BidResu
     setConfirming(true);
   }
 
+  /** 確認済み入札を同じ冪等性キーで送り、通信失敗時は同一要求として再送できるようにする。 */
   async function placeBid() {
     if (!idempotencyKey) return;
     setBusy(true);
@@ -158,7 +163,7 @@ function BidForm({ listing, onBid }: { listing: Listing; onBid: (result: BidResu
             step={1}
             required
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            onChange={/* 入力された最高入札額を確認・送信用の状態に反映する。 */ (e) => setAmount(e.target.value)}
           />
           <p className="field-hint">
             ほかの入札があると、この金額まで自動で入札します（自動入札）。
@@ -184,7 +189,7 @@ function BidForm({ listing, onBid }: { listing: Listing; onBid: (result: BidResu
             <button className="primary-link" type="button" onClick={placeBid} disabled={busy}>
               入札を確定する <span>↗</span>
             </button>
-            <button className="secondary-button" type="button" onClick={() => setConfirming(false)} disabled={busy}>
+            <button className="secondary-button" type="button" onClick={/* 確定前の入札を取りやめ、金額入力に戻る。 */ () => setConfirming(false)} disabled={busy}>
               戻る
             </button>
           </div>
@@ -202,6 +207,7 @@ function SellerActions({ listing, onDone }: { listing: Listing; onDone: () => vo
   const auction = listing.auction;
   const active = listing.status === "published" && auction?.status === "active";
 
+  /** 操作の影響を確認後、現在の版番号付きで出品者用APIを呼び、失敗時は理由を表示する。 */
   async function run(path: string, confirmText: string) {
     if (!window.confirm(confirmText)) return;
     setBusy(true);
@@ -232,7 +238,7 @@ function SellerActions({ listing, onDone }: { listing: Listing; onDone: () => vo
       )}
       <div className="button-row">
         {listing.status === "draft" && (
-          <button className="primary-link" disabled={busy} onClick={() => run("publish", "公開すると、すぐにオークションが始まります。公開しますか？")}>
+          <button className="primary-link" disabled={busy} onClick={/* 公開直後にオークションが始まることを確認して公開APIを呼ぶ。 */ () => run("publish", "公開すると、すぐにオークションが始まります。公開しますか？")}>
             公開する <span>↗</span>
           </button>
         )}
@@ -240,7 +246,7 @@ function SellerActions({ listing, onDone }: { listing: Listing; onDone: () => vo
           <button
             className="secondary-button"
             disabled={busy}
-            onClick={() =>
+            onClick={/* 現在価格での落札または入札なし終了の影響を確認して早期終了APIを呼ぶ。 */ () =>
               run(
                 "end-early",
                 auction!.bidCount > 0
@@ -253,7 +259,7 @@ function SellerActions({ listing, onDone }: { listing: Listing; onDone: () => vo
           </button>
         )}
         {active && auction!.bidCount === 0 && (
-          <button className="danger-button" disabled={busy} onClick={() => run("withdraw", "この出品を取り下げますか？ 一覧から消えます。")}>
+          <button className="danger-button" disabled={busy} onClick={/* 公開一覧から消えることを確認して取り下げAPIを呼ぶ。 */ () => run("withdraw", "この出品を取り下げますか？ 一覧から消えます。")}>
             取り下げる
           </button>
         )}
@@ -269,14 +275,14 @@ function Result({ listing }: { listing: Listing }) {
   const [order, setOrder] = useState<OrderSummary | null | undefined>(undefined);
   const auction = listing.auction!;
 
-  useEffect(() => {
+  useEffect(/* 本人の取引だけを取得し、この出品の落札結果に必要な取引を表示状態へ反映する。 */ () => {
     if (!me) {
       setOrder(null);
       return;
     }
     apiFetch<OrderSummary[]>("/me/orders")
-      .then((orders) => setOrder(orders.find((o) => o.listingId === listing.id) ?? null))
-      .catch(() => setOrder(null));
+      .then(/* 取得した本人の取引から、この出品に対応するものを選ぶ。 */ (orders) => setOrder(orders.find(/* 取引の出品IDが現在の出品と一致するかを判定する。 */ (o) => o.listingId === listing.id) ?? null))
+      .catch(/* 取引取得に失敗したら表示用の取引を空にし、古い結果を見せないようにする。 */ () => setOrder(null));
   }, [me, listing.id]);
 
   if (listing.status === "cancelled" || auction.status === "cancelled") {

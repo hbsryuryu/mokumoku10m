@@ -10,10 +10,12 @@ const jst = new Intl.DateTimeFormat("ja-JP", {
   minute: "2-digit",
 });
 
+/** 整数の円価格を日本語の桁区切り付き金額表示へ変換する。 */
 export function formatYen(value: number): string {
   return `¥${yen.format(value)}`;
 }
 
+/** UTC等の日時を日本時間の表示へ変換し、日時未設定時も表示できるようにする。 */
 export function formatJst(value: string | null | undefined): string {
   return value ? `${jst.format(new Date(value))}（日本時間）` : "—";
 }

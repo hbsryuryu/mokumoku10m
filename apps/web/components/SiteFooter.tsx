@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+/** サービスの共通案内とページ移動用リンクをフッターに表示する。 */
 export function SiteFooter() {
   return (
     <footer id="footer">

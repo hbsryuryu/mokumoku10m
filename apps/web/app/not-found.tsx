@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+/** 閲覧できない出品や存在しないページに対し、一覧へ戻れる404画面を表示する。 */
 export default function NotFound() {
   return (
     <main className="page">

@@ -6,6 +6,7 @@
 import type { ApiErrorBody } from "./types";
 
 export class ApiError extends Error {
+  /** HTTP状態・業務エラーコード・フィールド詳細を保持し、画面が失敗理由を扱えるようにする。 */
   constructor(
     public status: number,
     public code: string,
@@ -16,6 +17,7 @@ export class ApiError extends Error {
   }
 }
 
+/** 同一OriginのAPIへCookie付きで要求し、共通エラーを例外へ変換してJSONを返す。 */
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   let response: Response;
   try {
@@ -29,7 +31,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     throw new ApiError(0, "NETWORK_ERROR", "通信できませんでした。接続を確認して、もう一度お試しください");
   }
   if (response.status === 204) return undefined as T;
-  const body = await response.json().catch(() => null);
+  const body = await response.json().catch(/* JSONでない応答は本文なしとして扱い、HTTP状態に基づくエラー処理を続ける。 */ () => null);
   if (!response.ok) {
     const error = (body as ApiErrorBody | null)?.error;
     throw new ApiError(
@@ -42,6 +44,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   return body as T;
 }
 
+/** JSON本文付きのPOST要求を組み立て、冪等性ヘッダーなどを共通通信処理へ渡す。 */
 export function apiPost<T>(path: string, body: unknown, headers: Record<string, string> = {}): Promise<T> {
   return apiFetch<T>(path, { method: "POST", body: JSON.stringify(body), headers });
 }
@@ -50,5 +53,5 @@ export function apiPost<T>(path: string, body: unknown, headers: Record<string, 
 export function fieldErrors(error: unknown): Record<string, string> {
   if (!(error instanceof ApiError) || error.code !== "VALIDATION_ERROR") return {};
   const fields = (error.details.fields as { field: string; message: string }[] | undefined) ?? [];
-  return Object.fromEntries(fields.map((f) => [f.field, f.message]));
+  return Object.fromEntries(fields.map(/* フィールド名とエラーメッセージの組を作り、入力欄への対応付けに使う。 */ (f) => [f.field, f.message]));
 }

@@ -37,6 +37,7 @@ class User(Base):
 
     @property
     def is_active(self) -> bool:
+        """停止・退会会員を認証から除外するため、会員がactive状態か判定する。"""
         return self.status == "active"
 
 

@@ -28,6 +28,7 @@ DURATION_MAX_HOURS = 7 * 24 + 11
 
 
 def upgrade() -> None:
+    """出品に開始価格・即決価格・自動延長・開催期間を追加し、金額と期間の制約を設定する。"""
     with op.batch_alter_table('listings', schema=None) as batch_op:
         batch_op.add_column(sa.Column('start_price', sa.Integer(), nullable=False))
         batch_op.add_column(sa.Column('buyout_price', sa.Integer(), nullable=True))
@@ -50,6 +51,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """追加した開始価格・即決価格・自動延長・開催期間と関連制約を削除する。追加列の値は失われる。"""
     with op.batch_alter_table('listings', schema=None) as batch_op:
         batch_op.drop_constraint(op.f('ck_listings_duration_hours_range'), type_='check')
         batch_op.drop_constraint(op.f('ck_listings_buyout_price_range'), type_='check')

@@ -20,6 +20,7 @@ def render_item(type_, obj, autogen_context):
 
 
 def run_migrations_offline() -> None:
+    """DB接続なしで接続先方言に合ったマイグレーションSQLを生成する。"""
     context.configure(
         url=str(engine.url),
         target_metadata=target_metadata,
@@ -33,6 +34,7 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
+    """DBへ接続してモデルのメタデータに基づくマイグレーションを実行する。"""
     with engine.connect() as connection:
         context.configure(
             connection=connection,

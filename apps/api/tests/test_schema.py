@@ -13,6 +13,7 @@ from tests.conftest import alembic_config
 
 
 def make_user(db, name="seller1") -> User:
+    """DB制約検証に必要な会員を作成する。"""
     user = User(display_name=name)
     db.add(user)
     db.flush()
@@ -20,6 +21,7 @@ def make_user(db, name="seller1") -> User:
 
 
 def make_listing(db, seller: User, **overrides) -> Listing:
+    """DB制約検証に必要な出品を指定項目で作成する。"""
     category = db.scalar(select(Category).order_by(Category.sort_order))
     values = dict(
         seller_id=seller.id,
@@ -40,6 +42,7 @@ def make_listing(db, seller: User, **overrides) -> Listing:
 
 
 def assert_rejected(db, obj):
+    """制約違反の保存が失敗することを確認し、セッションをロールバックして後続へ備える。"""
     db.add(obj)
     with pytest.raises(IntegrityError):
         db.flush()
@@ -47,11 +50,13 @@ def assert_rejected(db, obj):
 
 
 def test_categories_are_seeded(db):
+    """マイグレーションでカテゴリ初期データが投入されることを確認する。"""
     names = db.scalars(select(Category.name).order_by(Category.sort_order)).all()
     assert names == ["ファッション", "インテリア", "本・ホビー", "家電", "その他"]
 
 
 def test_same_provider_subject_cannot_create_two_users(db):
+    """同じ認証プロバイダーとsubの組を複数会員へ登録できないことを確認する。"""
     user1, user2 = make_user(db, "a"), make_user(db, "b")
     db.add(AuthIdentity(user_id=user1.id, provider="google", provider_subject="sub-1"))
     db.flush()
@@ -59,12 +64,14 @@ def test_same_provider_subject_cannot_create_two_users(db):
 
 
 def test_unknown_provider_is_rejected(db):
+    """許可されていない認証プロバイダーをDB制約で拒否することを確認する。"""
     user = make_user(db)
     assert_rejected(db, AuthIdentity(user_id=user.id, provider="twitter", provider_subject="x"))
 
 
 def test_foreign_keys_are_enforced(db):
     # ADR-0006: SQLite3 でも外部キー制約が有効になっていること
+    """存在しない関連IDの保存を外部キー制約が拒否することを確認する。"""
     assert_rejected(db, AuthIdentity(user_id=999_999, provider="dev", provider_subject="ghost"))
 
 
@@ -84,6 +91,7 @@ def test_foreign_keys_are_enforced(db):
     ],
 )
 def test_listing_constraints(db, overrides):
+    """出品の金額・状態などの不正値をDB制約が拒否することを確認する。"""
     seller = make_user(db)
     db.commit()
     with pytest.raises(IntegrityError):
@@ -92,12 +100,14 @@ def test_listing_constraints(db, overrides):
 
 
 def test_listing_defaults(db):
+    """出品の既定値が想定した状態と条件になることを確認する。"""
     listing = make_listing(db, make_user(db))
     assert listing.status == "draft"
     assert listing.version == 1
 
 
 def make_auction(listing, **overrides) -> Auction:
+    """指定出品のオークションモデルを構築し、不正値を上書きしてDB制約の検証に使えるようにする。"""
     now = utcnow()
     values = dict(
         listing_id=listing.id,
@@ -122,12 +132,14 @@ def make_auction(listing, **overrides) -> Auction:
     ],
 )
 def test_auction_constraints(db, overrides):
+    """オークションの金額・状態・期間の不正値をDB制約が拒否することを確認する。"""
     listing = make_listing(db, make_user(db))
     db.commit()
     assert_rejected(db, make_auction(listing, **overrides))
 
 
 def test_one_auction_per_listing(db):
+    """1つの出品にオークションを重複作成できないことを確認する。"""
     listing = make_listing(db, make_user(db))
     db.add(make_auction(listing))
     db.flush()
@@ -135,6 +147,7 @@ def test_one_auction_per_listing(db):
 
 
 def test_auction_defaults_follow_adr_0007(db):
+    """オークションの既定条件がADR-0007に従うことを確認する。"""
     listing = make_listing(db, make_user(db))
     auction = make_auction(listing)
     db.add(auction)
@@ -144,6 +157,7 @@ def test_auction_defaults_follow_adr_0007(db):
 
 
 def test_datetimes_are_returned_in_utc(db):
+    """日時を読み出すとUTCのタイムゾーン付きになることを確認する。"""
     user = make_user(db)
     db.commit()
     db.expire_all()
@@ -152,6 +166,7 @@ def test_datetimes_are_returned_in_utc(db):
 
 
 def test_naive_datetime_is_rejected(db):
+    """タイムゾーンなしの日時を保存できないことを確認する。"""
     user = User(display_name="x", created_at=datetime(2026, 1, 1))
     db.add(user)
     with pytest.raises(Exception, match="タイムゾーン"):

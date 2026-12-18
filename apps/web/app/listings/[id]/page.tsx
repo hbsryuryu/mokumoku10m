@@ -7,6 +7,7 @@ import type { Listing } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
+/** 閲覧可能な出品詳細を取得して表示し、不存在・権限不足は404、通信失敗はエラー案内にする。 */
 export default async function ListingPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^\d+$/.test(id)) notFound();

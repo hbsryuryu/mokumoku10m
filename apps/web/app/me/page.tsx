@@ -10,20 +10,21 @@ import { apiFetch } from "@/lib/api-client";
 import { formatJst, formatYen, STATUS_LABELS } from "@/lib/format";
 import type { ListingPage, OrderSummary } from "@/lib/types";
 
+/** 本人の出品と取引を表示し、ゲスト・読み込み・取得失敗も案内する。 */
 export default function MyPage() {
   const { me, loading } = useMe();
   const [listings, setListings] = useState<ListingPage | null>(null);
   const [orders, setOrders] = useState<OrderSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  useEffect(/* 本人が確認できたら出品一覧と取引一覧を並行取得する。 */ () => {
     if (!me) return;
     Promise.all([apiFetch<ListingPage>("/me/listings?limit=50"), apiFetch<OrderSummary[]>("/me/orders")])
-      .then(([l, o]) => {
+      .then(/* 両方の取得結果を画面の状態へ反映する。 */ ([l, o]) => {
         setListings(l);
         setOrders(o);
       })
-      .catch((e) => setError(e instanceof Error ? e.message : "読み込めませんでした"));
+      .catch(/* 一覧取得の失敗を日本語で表示するための状態に記録する。 */ (e) => setError(e instanceof Error ? e.message : "読み込めませんでした"));
   }, [me]);
 
   if (loading) return <main className="page">読み込み中…</main>;
@@ -56,7 +57,7 @@ export default function MyPage() {
               <tr><th>商品</th><th>立場</th><th>落札価格</th><th>状態</th><th>日時</th></tr>
             </thead>
             <tbody>
-              {orders.map((o) => (
+              {orders.map(/* 本人の取引を出品リンク・金額・立場・状態付きの表行へ変換する。 */ (o) => (
                 <tr key={o.id}>
                   <td><Link href={`/listings/${o.listingId}`}>{o.title}</Link></td>
                   <td>{o.role === "buyer" ? "落札した" : "落札された"}</td>
@@ -84,7 +85,7 @@ export default function MyPage() {
               <tr><th>商品</th><th>状態</th><th>現在の価格</th><th>入札</th><th>終了日時</th></tr>
             </thead>
             <tbody>
-              {listings.items.map((item) => (
+              {listings.items.map(/* 本人の出品を詳細リンク・価格・公開状態付きの表行へ変換する。 */ (item) => (
                 <tr key={item.id}>
                   <td><Link href={`/listings/${item.id}`}>{item.title}</Link></td>
                   <td>{STATUS_LABELS[item.status] ?? item.status}</td>

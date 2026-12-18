@@ -18,11 +18,12 @@ from app.models import Session, User
 
 
 def hash_token(token: str) -> str:
+    """Cookieの生トークンを、DB保存・検索用のSHA-256に変換する。"""
     return hashlib.sha256(token.encode("ascii")).hexdigest()
 
 
 def create_session(db: DbSession, user: User, settings: Settings) -> str:
-    """セッションを作成し、Cookie に入れる生のトークンを返す。"""
+    """会員のセッションをDBへ追加し、Cookie用の生トークンを返す。コミットは呼出元が行う。"""
     token = secrets.token_urlsafe(32)
     now = utcnow()
     db.add(
@@ -45,6 +46,7 @@ def find_valid_session(db: DbSession, token: str) -> Session | None:
 
 
 def set_session_cookie(response: Response, token: str, settings: Settings) -> None:
+    """ログイン状態をブラウザへ渡すため、環境に応じた保護属性でセッションCookieを設定する。"""
     response.set_cookie(
         key=settings.session_cookie_name,
         value=token,
@@ -57,6 +59,7 @@ def set_session_cookie(response: Response, token: str, settings: Settings) -> No
 
 
 def clear_session_cookie(response: Response, settings: Settings) -> None:
+    """発行時と同じ名前・パスのセッションCookieを削除し、ブラウザのログイン状態を解除する。"""
     response.delete_cookie(
         key=settings.session_cookie_name,
         path="/",

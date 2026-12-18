@@ -19,6 +19,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
+    """会員・認証ID・セッション・カテゴリ・出品・オークションを作成し、カテゴリを投入する。"""
     op.create_table('categories',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('name', sa.String(length=50), nullable=False),
@@ -144,6 +145,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """初期テーブルを依存関係の逆順で削除する。保存済みの会員・出品データも失われる。"""
     with op.batch_alter_table('auctions', schema=None) as batch_op:
         batch_op.drop_index(batch_op.f('ix_auctions_status'))
         batch_op.drop_index(batch_op.f('ix_auctions_ends_at'))

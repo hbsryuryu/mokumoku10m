@@ -24,6 +24,7 @@ def configure_logging() -> None:
     app_logger = logging.getLogger("app")
     class RedactAuthQuery(logging.Filter):
         def filter(self, record):
+            """Google認証のアクセスログからクエリを除き、認可コード等の漏えいを防ぐ。"""
             if isinstance(record.args, tuple) and len(record.args) == 5:
                 args = list(record.args)
                 if isinstance(args[2], str) and "/auth/google" in unquote(args[2]):
@@ -39,6 +40,7 @@ def configure_logging() -> None:
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
+    """安全な設定を確認し、API・例外処理・定期ジョブ・ローカル画面を組み立てる。"""
     settings = settings or get_settings()
     # ADR-0008: 本番で開発用ログインが有効になっていたら、起動そのものを拒否する。
     validate_settings(settings)
@@ -46,6 +48,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         # Feature AUC-001: 終了処理を API サーバーの中で定期実行する（ADR-0008、0 なら実行しない）
+        """API起動時に終了処理ジョブを開始し、停止時にタスクをキャンセルする。"""
         configure_logging()
         task = None
         if settings.finalizer_interval_seconds > 0:
@@ -59,11 +62,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="めぐる市 API", version="0.1.0", lifespan=lifespan)
     # API の中で使う設定を、create_app に渡した設定にそろえる（テストで別の設定を使うため）。
+    # 依存注入でもこのアプリに渡された設定を使い、環境設定との混在を防ぐ。
     app.dependency_overrides[get_settings] = lambda: settings
 
     @app.get("/health")
     def health() -> dict[str, str]:
-        """API と DB に接続できるかを返す。"""
+        """ログイン不要の稼働確認としてAPIとDBの接続状態を返す。"""
         with engine.connect() as connection:
             connection.execute(text("SELECT 1"))
         return {"status": "ok", "database": engine.dialect.name, "env": settings.app_env}
@@ -81,6 +85,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.is_local or settings.google_enabled:
         @app.middleware("http")
         async def check_local_origin(request: Request, call_next):
+            """更新要求のOriginが許可元か確認し、不許可なら403で拒否する。"""
             origin = request.headers.get("origin")
             if request.method in {"POST", "PATCH", "PUT", "DELETE"} and origin:
                 allowed = {str(request.base_url).rstrip("/"), settings.web_origin.rstrip("/")} | settings.allowed_origin_set
@@ -101,11 +106,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         @app.get("/api/v1/frontend-config", include_in_schema=False)
         def frontend_config():
+            """ローカル画面へ開発用ログインの可否だけを返す。認証不要で秘密は返さない。"""
             return {"devLoginEnabled": settings.dev_login_enabled}
 
         # 公開するファイルを固定し、.envやDB、ソース一式を配信しない。
         def register_asset(url: str, filename: str) -> None:
+            """ローカル画面の固定ファイルだけを認証不要のGETとして登録し、任意ファイル配信を防ぐ。"""
             def asset():
+                """登録済みの固定ファイルを認証不要で返し、開発中の古い表示を避けるためキャッシュさせない。"""
                 return FileResponse(frontend / filename, headers={"Cache-Control": "no-store"})
 
             app.add_api_route(url, asset, methods=["GET"], include_in_schema=False)

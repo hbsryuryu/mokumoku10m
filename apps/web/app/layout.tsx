@@ -11,6 +11,7 @@ export const metadata: Metadata = {
   description: "個人同士で、安心して入札できるオークション。",
 };
 
+/** 全画面に共通レイアウトと会員情報の共有コンテキストを提供する。 */
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     // globals.css の scroll-behavior: smooth を Next.js に伝える（ページ移動時は通常のスクロールにする）
