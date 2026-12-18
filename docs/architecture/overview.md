@@ -17,7 +17,7 @@
 
 ## 構成図
 
-TBD
+[データフローとUML](data-flow-and-uml.md)に、現在のWeb・API・Google・DB・終了ジョブのデータフローと、機能別のシーケンス図・状態遷移図を掲載する。データの関連は[ER図](domain-model.md#er-図)を参照。
 
 ## モジュール境界
 

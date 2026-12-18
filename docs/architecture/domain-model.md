@@ -2,7 +2,7 @@
 
 > テーブル・列・制約の具体的な設計は [`database-schema.md`](database-schema.md) を参照。
 
-> 出典: AGENTS.md 4章。ER 図・属性の詳細は今後追記する。
+> 出典: AGENTS.md 4章。下表は将来の領域も含む。末尾のER図は現在の実装モデルを対象とする。
 
 | エンティティ | 概要 |
 |---|---|
@@ -30,4 +30,121 @@
 
 ## ER 図
 
-TBD
+2026-12-18時点の `apps/api/app/models/` に基づく、主要な列と関連。`PK` は主キー、`FK` は外部キー、`UK` は単一列の一意制約。列は抜粋し、細かな制約は[DB設計](database-schema.md)と実装モデルを参照する。
+
+```mermaid
+erDiagram
+    User ||--o{ AuthIdentity : identities
+    User ||--o{ Session : sessions
+    User ||--o{ Listing : seller
+    Category ||--o{ Listing : category
+    Listing ||--o| Auction : auction
+    User o|--o{ Auction : highest_bidder
+    Auction ||--o{ Bid : history
+    User ||--o{ Bid : bidder
+    Auction ||--o{ BidRequest : requests
+    User ||--o{ BidRequest : requester
+    Bid o|--o{ BidRequest : accepted_bid
+    Auction ||--o| Order : settlement
+    Listing ||--o{ Order : listing_reference
+    User ||--o{ Order : buyer
+    User ||--o{ Order : seller
+
+    User {
+        int id PK
+        string display_name "初回はnull"
+        string status
+        string role
+    }
+    AuthIdentity {
+        int id PK
+        int user_id FK
+        string provider
+        string provider_subject "Googleはsub"
+        string email
+        boolean email_verified
+        datetime last_login_at
+    }
+    Session {
+        int id PK
+        int user_id FK
+        string token_hash UK
+        datetime expires_at
+        datetime revoked_at "失効前はnull"
+    }
+    OAuthAttempt {
+        string state_hash PK
+        string browser_hash
+        string nonce
+        string verifier
+        string return_path
+        datetime expires_at
+    }
+    Category {
+        int id PK
+        string name UK
+        int sort_order
+    }
+    Listing {
+        int id PK
+        int seller_id FK
+        int category_id FK
+        string status
+        int version
+        string title
+        int start_price
+        int buyout_price "任意"
+        string shipping_payer
+        string shipping_method
+    }
+    Auction {
+        int id PK
+        int listing_id FK,UK
+        int highest_bidder_id FK "入札なしはnull"
+        string status
+        int current_price
+        int bid_count
+        boolean auto_extension
+        datetime ends_at
+        string end_reason
+    }
+    Bid {
+        int id PK "受付順"
+        int auction_id FK
+        int bidder_id FK
+        int max_amount "本人以外へ非公開"
+        datetime accepted_at
+    }
+    BidRequest {
+        int id PK
+        int auction_id FK
+        int user_id FK
+        string idempotency_key
+        string request_hash
+        int status_code
+        string response_body
+        int bid_id FK "拒否時はnull"
+    }
+    Order {
+        int id PK
+        int auction_id FK,UK
+        int listing_id FK
+        int buyer_id FK
+        int seller_id FK
+        int amount
+        string status
+        string title "取引時点の写し"
+        string description "取引時点の写し"
+        string condition "取引時点の写し"
+        string shipping_payer "取引時点の写し"
+        string shipping_method "取引時点の写し"
+    }
+```
+
+- `||` はちょうど1、`o|` は0または1、`o{` は0件以上を表す。例えば下書きのListingにはAuctionがなく、公開後は最大1件のAuctionが紐づく。
+- `AuthIdentity` の `(provider, provider_subject)`、`BidRequest` の `(auction_id, user_id, idempotency_key)` は複合一意制約。メールやニックネームは会員を統合するキーではない。
+- `OAuthAttempt` はログイン前の一時データで、Userへの外部キーは持たない。state・ブラウザ照合・nonceで認証開始とcallbackを結び付け、成功後にAuthIdentityとSessionへつなぐ。
+- OrderはAuctionに最大1件。Listingへの線は別途持つ外部キーを示すもので、複数Orderを作る処理を示してはいない。落札者なしの終了ではOrderを作らない。
+- 上表の画像・ウォッチ・決済・配送・通知・通報・監査等の将来エンティティは、この実装ER図に混在させない。
+
+操作に伴う読書き・処理順序は[データフローとUML](data-flow-and-uml.md)を参照。

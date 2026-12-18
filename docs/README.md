@@ -32,6 +32,7 @@
 - [未決事項](product/open-questions.md)
 
 ### architecture
+- [データフローとUML](architecture/data-flow-and-uml.md)：全体構成、認証・プロフィール・出品・入札・終了の処理順と状態遷移
 - [全体構成](architecture/overview.md)、[ドメインモデル](architecture/domain-model.md)
 - [データベースのテーブル設計](architecture/database-schema.md)：テーブル・列・制約と実装状況
 - [入札・終了処理のトランザクション仕様](architecture/auction-bid-transaction.md)
