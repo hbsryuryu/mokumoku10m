@@ -42,6 +42,10 @@ export default function MyPage() {
     <main className="page">
       <h1>マイページ</h1>
       <p className="page-lead">{me.displayName} さんの出品と取引</p>
+      <nav className="button-row" aria-label="マイページの一覧">
+        <Link className="secondary-button" href="/me/watchlist">ウォッチリスト</Link>
+        <Link className="secondary-button" href="/me/bids">入札中の商品</Link>
+      </nav>
       {error && <p className="notice notice-error">{error}</p>}
 
       <section className="panel">

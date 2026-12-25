@@ -15,6 +15,8 @@
 | データベース | 開発初期は SQLite3、本番前に PostgreSQL へ移行（[ADR-0006](docs/adr/0006-database-sqlite-to-postgresql.md)）。会員・セッション・カテゴリ・出品・オークションのテーブルまで（[テーブル設計](docs/architecture/database-schema.md)） |
 | 認証 | **Google ログインのみ**（[ADR-0005](docs/adr/0005-google-only-authentication.md)）。Google ログイン（AUTH-001）はOAuthクライアント設定で有効化。ローカル開発では **開発用ログイン**（AUTH-002、[ADR-0008](docs/adr/0008-mvp-implementation-provisional-decisions.md)）を使う |
 
+商品画像・ウォッチリスト・入札中一覧を追加しました。[機能仕様](docs/product/discovery-features.md)、[起動と確認](docs/runbooks/discovery-local.md)、[検証結果](docs/testing/discovery-test-plan.md)を参照してください。画像の保存先・上限はローカル検証用の仮決めです。
+
 ## ディレクトリ構成
 
 ```text

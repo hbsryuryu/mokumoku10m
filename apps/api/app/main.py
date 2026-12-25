@@ -14,6 +14,7 @@ from app.auth import router as auth_router
 from app.bids import router as bids_router
 from app.config import Settings, get_settings, validate_settings
 from app.db import engine
+from app.discovery import router as discovery_router
 from app.errors import install_error_handlers
 from app.jobs.finalize import run_forever
 from app.listings import router as listings_router
@@ -69,6 +70,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"status": "ok", "database": engine.dialect.name, "env": settings.app_env}
 
     install_error_handlers(app)
+    app.include_router(discovery_router.router)
     app.include_router(auth_router.router)
     app.include_router(google.router)
     app.include_router(listings_router.router)  # Feature LST-004

@@ -176,3 +176,10 @@ erDiagram
 Google認証途中の一時データ。`state_hash`（String64、主キー）、`browser_hash`（String64）、`nonce`・`verifier`（String128）、`return_path`（String2048）、`expires_at`（UTC、索引）を持つ。全列NOT NULL、会員への外部キーは持たない。state・ブラウザ照合乱数はSHA-256で保存する。nonceとPKCE verifierは認証処理のため短時間保存し、アクセスを制限する。
 
 10分以内に正しいブラウザからのcallbackで条件付きDELETEし、削除件数1の処理だけを認証へ進める。期限切れは新規認証開始時に掃除する。既存データは変更しない。ロールバックは追加テーブルのみ削除し、進行中の認証はやり直しとなる。会員・セッション・入札・注文は削除しない。
+
+## 0005: 商品画像とウォッチ
+
+- `listing_images`: id、listing_id(FK・削除cascade)、width、height、byte_size、data(BLOB・通常取得で遅延ロード)、created_at。幅・高さは正、byte_sizeは1〜5MiB。Listingには追加順のimages関連を持つ。
+- `watchlist_items`: id、user_id(FK・削除cascade)、listing_id(FK・削除cascade)、created_at。会員・出品の組が一意。
+- 入札中一覧は既存Bid・Auction・Listingから本人のBidだけを集約し、新しい履歴テーブルを作らない。
+- 0005は既存行を変更しない。画像・ウォッチの更新と公開の競合は[ADR-0012](../adr/0012-discovery-mvp-provisional.md)と[API契約](../product/discovery-features.md#api契約)を参照。

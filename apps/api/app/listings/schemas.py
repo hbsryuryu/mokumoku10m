@@ -93,6 +93,13 @@ class SellerOut(ApiModel):
     display_name: str | None
 
 
+class ImageOut(ApiModel):
+    id: int
+    url: str
+    width: int
+    height: int
+
+
 class AuctionOut(ApiModel):
     status: str
     starts_at: datetime
@@ -108,6 +115,7 @@ class AuctionOut(ApiModel):
 
 
 class ListingOut(ApiModel):
+    images: list[ImageOut] = Field(default_factory=list)
     id: int
     status: str
     version: int
@@ -145,6 +153,7 @@ class ListingSummary(ApiModel):
     bid_count: int
     ends_at: datetime | None
     published_at: datetime | None
+    thumbnail_url: str | None = None
 
 
 class ListingPage(ApiModel):
