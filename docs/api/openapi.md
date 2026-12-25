@@ -190,3 +190,7 @@
 - ログアウトは既存のアプリセッションを失効し、Googleアカウント自体をログアウトしない。Google会員と開発用会員を自動統合しない。
 
 詳細は [認証設計](../architecture/auth-001-google-login-design.md) と [設定・復旧手順](../runbooks/google-login.md) を参照する。
+
+## 商品画像・ウォッチ・入札中一覧
+
+追加エンドポイント、レスポンス、画像・版番号・認可・ページングの契約は[機能仕様](../product/discovery-features.md#api契約)を参照。

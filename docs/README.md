@@ -19,6 +19,7 @@
 ## 文書一覧
 
 ### product
+- [商品画像・ウォッチ・入札中一覧](product/discovery-features.md)：画面・権限・API・検証条件
 - [MVPスコープ](product/mvp-scope.md)：本番MVPの機能範囲
 - [未定義の機能一覧（バックログ）](product/feature-backlog.md)：要件・設計がまだない機能と優先順位（管理者、マイページ、取引メッセージ、評価など）
 - [プロトタイプ要件と受け入れ条件](product/prototype-requirements.md)：現在の静的プロトタイプの範囲
@@ -80,6 +81,7 @@ ADR は決め事の粒度で3階層に分ける。ファイルの場所と番号
 |---|---|---|---|
 | [ADR-0008](adr/0008-mvp-implementation-provisional-decisions.md) | 出品・入札・落札の実装を始めるための仮決め | ADR-0004、0005、0006、0007 | 採用（仮決め） |
 | [ADR-0011](adr/0011-web-implementation-provisional-decisions.md) | Web フロントエンド（Next.js）の最初の実装での仮決め（スタイリング・型・テスト） | ADR-0010 | 採用（仮決め） |
+| [ADR-0012](adr/0012-discovery-mvp-provisional.md) | 商品画像・ウォッチ・入札中一覧の仮決め | ADR-0005、0006、0007、0010 | 提案中（ローカル検証） |
 
 **今後の整理候補**（採用済みの ADR は書き換えず、新しい ADR で置き換える）
 
@@ -87,6 +89,7 @@ ADR は決め事の粒度で3階層に分ける。ファイルの場所と番号
 - ADR-0008 は認証・出品・終了処理の仮決めが1本に入っている。正式に決めた項目から、領域ごとの L2 の ADR で置き換える。
 
 ### その他
+- [商品画像・ウォッチ・入札中一覧の検証記録](testing/discovery-test-plan.md)、[ローカル確認・復旧](runbooks/discovery-local.md)
 - [Googleログイン テスト計画・実行記録](testing/google-login-test-plan.md)：単体・統合・実Google確認の範囲と結果
 - [Googleログインの設定・確認・復旧](runbooks/google-login.md)
 - [オークションサービス テスト仕様書](testing/auction-test-cases.md)：正常系・異常系・境界値・競合・主要フローと仕様確認項目

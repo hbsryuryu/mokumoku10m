@@ -10,14 +10,15 @@ from datetime import timedelta
 from fastapi import status
 from sqlalchemy import Select, or_, select, update
 from sqlalchemy.orm import Session as DbSession
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import joinedload, selectinload
 
-from app.db import utcnow
 from app.bids.pricing import bid_increment
+from app.db import utcnow
 from app.errors import ApiError, listing_not_found
 from app.listings.schemas import (
     AuctionOut,
     CategoryOut,
+    ImageOut,
     ListingCreate,
     ListingOut,
     ListingSummary,
@@ -129,6 +130,7 @@ def to_listing_out(listing: Listing) -> ListingOut:
         updated_at=listing.updated_at,
         published_at=listing.published_at,
         auction=to_auction_out(listing.auction) if listing.auction else None,
+        images=[ImageOut(id=image.id, url=f"/api/v1/listings/{listing.id}/images/{image.id}", width=image.width, height=image.height) for image in listing.images],
     )
 
 
@@ -148,6 +150,7 @@ def to_summary(listing: Listing) -> ListingSummary:
         bid_count=prices["bid_count"],
         ends_at=auction.ends_at if auction else None,
         published_at=listing.published_at,
+        thumbnail_url=(f"/api/v1/listings/{listing.id}/images/{listing.images[0].id}" if listing.images else None),
     )
 
 
@@ -156,7 +159,7 @@ def to_summary(listing: Listing) -> ListingSummary:
 
 def _with_relations(statement: Select) -> Select:
     return statement.options(
-        joinedload(Listing.category), joinedload(Listing.seller), joinedload(Listing.auction)
+        joinedload(Listing.category), joinedload(Listing.seller), joinedload(Listing.auction), selectinload(Listing.images)
     )
 
 

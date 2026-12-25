@@ -22,6 +22,7 @@ export type AuctionInfo = {
 };
 
 export type Listing = {
+  images: ListingImage[];
   id: number;
   status: ListingStatus;
   version: number;
@@ -44,6 +45,7 @@ export type Listing = {
 };
 
 export type ListingSummary = {
+  thumbnailUrl: string | null;
   id: number;
   status: ListingStatus;
   title: string;
@@ -59,6 +61,9 @@ export type ListingSummary = {
 };
 
 export type ListingPage = { items: ListingSummary[]; limit: number; offset: number; hasMore: boolean };
+
+export type ListingImage = { id: number; url: string; width: number; height: number };
+export type MyBidPage = { items: { listing: ListingSummary; myMaxAmountYen: number; isLeading: boolean }[]; limit: number; offset: number; hasMore: boolean };
 
 export type BidResult = {
   bid: { id: string; amountYen: number; acceptedAt: string };

@@ -5,12 +5,16 @@
 """
 
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base, UTCDateTime, utcnow
 from app.models.user import User
+
+if TYPE_CHECKING:
+    from app.models.discovery import ListingImage
 
 # ADR-0008 の仮の値
 TITLE_MAX = 60
@@ -48,6 +52,10 @@ class Listing(Base):
     """出品（商品情報）。オークションの開催情報は Auction に分ける。"""
 
     __tablename__ = "listings"
+    images: Mapped[list["ListingImage"]] = relationship(
+        "ListingImage", cascade="all, delete-orphan", order_by="ListingImage.id",
+        passive_deletes=True,
+    )
     __table_args__ = (
         CheckConstraint(f"length(title) BETWEEN 1 AND {TITLE_MAX}", name="title_length"),
         CheckConstraint(

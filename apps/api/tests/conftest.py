@@ -20,11 +20,11 @@ for _key in ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REDIRECT_URI"):
     os.environ[_key] = ""
 
 import pytest  # noqa: E402
-from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import delete  # noqa: E402
 
+from alembic import command  # noqa: E402
 from app.config import Settings  # noqa: E402
 from app.db import SessionLocal  # noqa: E402
 from app.main import create_app  # noqa: E402
@@ -34,10 +34,12 @@ from app.models import (  # noqa: E402
     Bid,
     BidRequest,
     Listing,
-    Order,
+    ListingImage,
     OAuthAttempt,
+    Order,
     Session,
     User,
+    WatchlistItem,
 )
 
 API_DIR = Path(__file__).resolve().parents[1]
@@ -60,7 +62,7 @@ def clean_tables():
     yield
     with SessionLocal() as db:
         # 外部キーの依存の逆順に消す。カテゴリは初期データなので残す。
-        for model in (OAuthAttempt, BidRequest, Order, Bid, Auction, Listing, Session, AuthIdentity, User):
+        for model in (ListingImage, WatchlistItem, OAuthAttempt, BidRequest, Order, Bid, Auction, Listing, Session, AuthIdentity, User):
             db.execute(delete(model))
         db.commit()
 

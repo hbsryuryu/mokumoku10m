@@ -1,5 +1,8 @@
 import { notFound } from "next/navigation";
 
+import { ListingImages } from "@/components/ListingImages";
+import { WatchButton } from "@/components/WatchButton";
+
 import { AuctionPanel } from "@/components/AuctionPanel";
 import { ServerApiError, serverFetch } from "@/lib/api-server";
 import { END_REASON_LABELS, formatJst, formatYen, STATUS_LABELS } from "@/lib/format";
@@ -27,11 +30,8 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
     <main className="page">
       <div className="detail-page">
         <div>
-          <div className="product-image" style={{ maxHeight: 360 }}>
-            <div className={`image-placeholder tone-${listing.id % 4}`} aria-hidden="true">
-              ✦
-            </div>
-          </div>
+          <ListingImages listing={listing} />
+          {(listing.status === "published" || listing.status === "ended") && <WatchButton listingId={listing.id} />}
           <p style={{ marginTop: 18 }}>
             <span className={`status-badge ${listing.status}`}>{STATUS_LABELS[listing.status]}</span>
             <span className="product-category">

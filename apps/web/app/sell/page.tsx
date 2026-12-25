@@ -5,7 +5,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useMe } from "@/components/MeProvider";
 import { ApiError, apiFetch, apiPost, fieldErrors } from "@/lib/api-client";
@@ -42,6 +42,9 @@ export default function SellPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [files, setFiles] = useState<File[]>([]);
+  const [draftId, setDraftId] = useState<number | null>(null);
+  const submitting = useRef(false);
 
   useEffect(() => {
     apiFetch<Category[]>("/categories")
@@ -68,6 +71,11 @@ export default function SellPage() {
     setForm((f) => ({ ...f, [key]: e.target.value }));
 
   async function submit(publish: boolean) {
+    if (submitting.current || draftId !== null) return;
+    if (files.length > 10 || files.some(/* 受信前にも枚数とサイズを確認して無駄な送信を避ける。 */ file => file.size > 5 * 1024 * 1024)) {
+      setMessage("画像は10枚まで、1枚5MiB以内で選んでください。"); return;
+    }
+    submitting.current = true;
     setBusy(true);
     setErrors({});
     setMessage(null);
@@ -84,13 +92,22 @@ export default function SellPage() {
         autoExtension: form.autoExtension,
         durationHours: Number(form.durationHours),
       });
+      setDraftId(draft.id);
+      let version = draft.version;
+      for (const file of files) {
+        const uploaded = await apiFetch<{ version: number }>(`/listings/${draft.id}/images?expectedVersion=${version}`, {
+          method: "POST", body: file, headers: { "Content-Type": file.type },
+        });
+        version = uploaded.version;
+      }
       if (publish) {
-        await apiPost(`/listings/${draft.id}/publish`, { expectedVersion: draft.version });
+        await apiPost(`/listings/${draft.id}/publish`, { expectedVersion: version });
       }
       router.push(`/listings/${draft.id}`);
     } catch (error) {
       setErrors(fieldErrors(error));
       setMessage(error instanceof ApiError ? error.message : "保存できませんでした");
+      submitting.current = false;
       setBusy(false);
     }
   }
@@ -162,12 +179,16 @@ export default function SellPage() {
         </label>
 
         {message && <p className="notice notice-error" role="alert">{message}</p>}
-        <p className="notice notice-warn">画像の登録はまだできません（準備中）。公開するとすぐにオークションが始まります。</p>
+        <label htmlFor="listing-images">商品画像（任意・10枚まで）</label>
+        <input id="listing-images" type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={busy || draftId !== null}
+          onChange={/* 選択順を保持して下書き作成後に画像を追加する。 */ event => setFiles(Array.from(event.target.files ?? []))} />
+        <p className="field-hint">JPEG・PNG・WebP、1枚5MiB以内。保存時に位置情報等を除去します。公開するとすぐにオークションが始まります。</p>
+        {draftId !== null && <p className="notice notice-info"><Link href={`/listings/${draftId}`}>作成済みの下書き・画像を確認する</Link>。画像の保存や公開に失敗した場合は、ここから続けてください。</p>}
         <div className="button-row">
-          <button className="primary-link" type="submit" disabled={busy}>
+          <button className="primary-link" type="submit" disabled={busy || draftId !== null}>
             出品する（公開） <span>↗</span>
           </button>
-          <button className="secondary-button" type="button" disabled={busy} onClick={() => void submit(false)}>
+          <button className="secondary-button" type="button" disabled={busy || draftId !== null} onClick={() => void submit(false)}>
             下書きとして保存
           </button>
         </div>

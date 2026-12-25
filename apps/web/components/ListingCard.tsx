@@ -9,9 +9,8 @@ export function ListingCard({ item }: { item: ListingSummary }) {
   return (
     <Link href={`/listings/${item.id}`} className="product-card" style={{ textDecoration: "none", color: "inherit" }}>
       <div className="product-image">
-        <div className={`image-placeholder tone-${item.id % 4}`} aria-hidden="true">
-          ✦
-        </div>
+        {item.thumbnailUrl ? <img className="listing-photo card-photo" src={item.thumbnailUrl} alt={item.title} loading="lazy" /> :
+          <div className={`image-placeholder tone-${item.id % 4}`} aria-hidden="true">✦</div>}
         <span className="badge">{STATUS_LABELS[item.status] ?? item.status}</span>
       </div>
       <div className="product-meta">
